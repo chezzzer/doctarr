@@ -7,7 +7,7 @@ export type Severity = "error" | "warning" | "info"
 
 export type Context = { profile: DeviceProfile; language: string; path: string }
 
-export type Finding = { severity: Severity; title: string; detail: string }
+export type Finding = { title: string; detail: string }
 
 // What a fix will do, in words, next to the plan the pipeline runs.
 export type Proposal = { plan: FixPlan; summary: string }
@@ -16,6 +16,7 @@ export type Rule = {
   id: string
   name: string
   description: string
+  severity: Severity
   detect(probe: Probe, ctx: Context): Finding | undefined
   plan?(probe: Probe, ctx: Context): Proposal | undefined
 }
@@ -36,7 +37,7 @@ const codecNames: Record<string, string> = {
 }
 
 const layouts: Record<number, string> = { 1: "1.0", 2: "2.0", 3: "2.1", 6: "5.1", 7: "6.1", 8: "7.1" }
-const layout = (channels?: number) => (channels ? (layouts[channels] ?? `${channels} channel`) : "")
+export const layout = (channels?: number) => (channels ? (layouts[channels] ?? `${channels} channel`) : "")
 
 export function describe(stream: Stream) {
   let name = codecNames[stream.codec] ?? (stream.codec.startsWith("pcm_") ? "PCM" : stream.codec.toUpperCase())
@@ -79,6 +80,7 @@ const firstTrack: Rule = {
   id: "audio-first-track-incompatible",
   name: "First audio track can't be played",
   description: "The first audio track is in a format the device can't play, so it is converted on the fly and playback can stall.",
+  severity: "error",
 
   detect(probe, { profile }) {
     const audio = audioOf(probe)
@@ -88,13 +90,11 @@ const firstTrack: Rule = {
     const what = describe(audio[0]!)
     if (!profile.audio.firstTrackOnly) {
       return {
-        severity: "error",
         title: `${profile.subject} can't play any of this file's audio tracks`,
         detail: `The audio is ${what}. It has to be converted while the file plays, which can stall or stutter.`,
       }
     }
     return {
-      severity: "error",
       title: `${profile.subject} can't play this file's first audio track`,
       detail: `The first audio track is ${what}. ${profile.subject} only play a file untouched when its first audio track is one they support. Otherwise the audio is converted while it plays, and that is where playback stalls.`,
     }
@@ -130,6 +130,7 @@ const defaultFlag: Rule = {
   id: "audio-default-flag",
   name: "Default audio flag on an unplayable track",
   description: "The file marks a track the device can't play as its default audio, so players pick it first.",
+  severity: "warning",
 
   detect(probe, { profile }) {
     const audio = audioOf(probe)
@@ -138,7 +139,6 @@ const defaultFlag: Rule = {
     const wrong = audio.find((s) => s.default && !plays(profile, s.codec))
     if (!wrong) return
     return {
-      severity: "warning",
       title: `The default audio track is one ${profile.subject} can't play`,
       detail: `The ${describe(wrong)} track is flagged as the default, so players choose it over the ${describe(playable[0]!)} track that would play untouched.`,
     }
@@ -173,6 +173,7 @@ const preferredLanguage: Rule = {
   id: "audio-no-preferred-language",
   name: "No audio in your language",
   description: "None of the audio tracks is tagged with the root folder's language.",
+  severity: "info",
 
   detect(probe, ctx) {
     const tagged = audioOf(probe)
@@ -181,7 +182,6 @@ const preferredLanguage: Rule = {
       .map(language)
     if (!tagged.length || tagged.includes(language(ctx.language))) return
     return {
-      severity: "info",
       title: "No audio track in your language",
       detail: `The audio is tagged ${[...new Set(tagged)].join(", ")} and this root folder expects ${language(ctx.language)}. This usually needs a different release.`,
     }
