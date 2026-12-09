@@ -17,7 +17,7 @@ export type Audio = {
   forced?: boolean
 }
 
-type Extras = { subtitles?: boolean; chapters?: boolean; attachment?: boolean; seconds?: number }
+type Extras = { subtitles?: boolean; chapters?: boolean; attachment?: boolean; seconds?: number; container?: "mkv" | "mp4" }
 
 async function sh(cmd: string[]) {
   const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe" })
@@ -32,7 +32,7 @@ async function sh(cmd: string[]) {
 
 // A small MKV with a test-pattern video and the given audio tracks, built once and cached.
 export async function fixture(name: string, audio: Audio[], extras: Extras = {}) {
-  const out = join(cache, `${name}.mkv`)
+  const out = join(cache, `${name}.${extras.container ?? "mkv"}`)
   if (await Bun.file(out).exists()) return out
   await mkdir(cache, { recursive: true })
   const seconds = extras.seconds ?? 6
