@@ -14,3 +14,40 @@ COPY package.json bun.lock ./
 COPY server/package.json server/
 COPY web/package.json web/
 RUN bun install --frozen-lockfile --filter server
+
+# Built on the builder's own architecture. The web bundle and the server's dependencies are plain JavaScript,
+# so one build serves every target and nothing is installed under emulation.
+FROM --platform=$BUILDPLATFORM oven/bun:1.4 AS build
+WORKDIR /app
+COPY package.json bun.lock ./
+COPY server/package.json server/
+COPY web/package.json web/
+RUN bun install --frozen-lockfile
+COPY server server
+COPY web web
+RUN bun run --cwd web build
+RUN rm -rf node_modules server/node_modules web/node_modules \
+ && bun install --frozen-lockfile --production --filter server
+
+FROM base AS runtime
+ARG VERSION=dev
+ENV NODE_ENV=production \
+    DOCTARR_VERSION=$VERSION \
+    CONFIG_DIR=/config \
+    WEB_DIR=/app/web/dist \
+    PORT=8787 \
+    PUID=1000 \
+    PGID=1000 \
+    UMASK=002 \
+    TZ=Etc/UTC
+COPY --from=build /app/package.json ./
+COPY --from=build /app/node_modules node_modules
+COPY --from=build /app/server server
+COPY --from=build /app/web/dist web/dist
+COPY docker/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+VOLUME /config
+EXPOSE 8787
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD ["bun", "server/src/healthcheck.ts"]
+ENTRYPOINT ["tini", "--", "/entrypoint.sh"]
+CMD ["bun", "server/src/index.ts"]
