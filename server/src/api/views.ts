@@ -43,8 +43,9 @@ export function createViews({ db, scanner, jobs }: Deps) {
       .get(row.id)!
     const counts = db
       .query<{ severity: Severity; n: number; fixable: number }, [number]>(
-        `select i.severity, count(*) as n, sum(i.fixable = 1 and i.blocked is null) as fixable
-         from issues i join files f on f.id = i.file_id where f.root_id = ? and i.status = 'open' group by i.severity`,
+        `select i.severity, count(*) as n, sum(case when ${fixableNow} then 1 else 0 end) as fixable
+         from issues i join files f on f.id = i.file_id join root_folders r on r.id = f.root_id
+         where f.root_id = ? and i.status = 'open' group by i.severity`,
       )
       .all(row.id)
     const affected = db
@@ -80,7 +81,9 @@ export function createViews({ db, scanner, jobs }: Deps) {
   async function overview(): Promise<Overview> {
     const perRule = db
       .query<{ rule: string; count: number; fixable: number }, []>(
-        "select rule, count(*) as count, sum(fixable = 1 and blocked is null) as fixable from issues where status = 'open' group by rule",
+        `select i.rule, count(*) as count, sum(case when ${fixableNow} then 1 else 0 end) as fixable
+         from issues i join files f on f.id = i.file_id join root_folders r on r.id = f.root_id
+         where i.status = 'open' group by i.rule`,
       )
       .all()
     const ready = db
