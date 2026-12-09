@@ -55,7 +55,14 @@ export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, view
   app.get("/filesystem", async (request): Promise<Directory> => {
     const asked = browseQuery.parse(request.query).path
     let path = asked ? resolve(sep, asked) : sep
-    if (!asked) for (const usual of ["/media", "/data", "/mnt"]) if (await isDir(usual)) path = usual
+    if (!asked) {
+      for (const usual of ["/media", "/data", "/mnt"]) {
+        const inside = await readdir(usual, { withFileTypes: true }).catch(() => [])
+        if (!inside.some((entry) => entry.isDirectory() && !entry.name.startsWith("."))) continue
+        path = usual
+        break
+      }
+    }
     const entries = await readdir(path, { withFileTypes: true }).catch(() => {
       throw new Invalid("That folder can't be opened")
     })
