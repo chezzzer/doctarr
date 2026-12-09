@@ -1,0 +1,11 @@
+{
+  "name": "doctarr",
+  "private": true,
+  "workspaces": ["server", "web"],
+  "scripts": {
+    "dev": "bun run --filter '*' dev",
+    "build": "bun run --filter web build",
+    "typecheck": "bun run --filter '*' typecheck",
+    "test": "docker compose -f compose.dev.yml run --rm test"
+  }
+}
