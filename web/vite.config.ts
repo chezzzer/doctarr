@@ -3,12 +3,23 @@ import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 
-// https://vite.dev/config/
+const server = process.env.DOCTARR_SERVER ?? "http://localhost:8787"
+
 export default defineConfig({
+  // Relative asset paths, so the same build works under any URL base.
+  base: "./",
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
       "@": resolve(import.meta.dirname, "./src"),
+    },
+  },
+  server: {
+    proxy: {
+      "/api": server,
+      "/initialize.json": server,
+      "/ping": server,
+      "/ws": { target: server, ws: true },
     },
   },
 })
