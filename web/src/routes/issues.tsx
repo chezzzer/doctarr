@@ -21,7 +21,7 @@ import {
 } from "@tanstack/react-table"
 import type { Issue, Severity } from "@server/api/types.ts"
 import { CaretDownIcon, CaretUpIcon, FunnelSimpleIcon, MagnifyingGlassIcon, SealCheckIcon, XIcon } from "@phosphor-icons/react"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { useSearchParams } from "react-router"
 import { IssueSheet } from "@/components/issue-sheet"
 import { SeverityIcon, severityNames } from "@/components/severity"
@@ -190,10 +190,9 @@ export function Issues() {
     enableSortingRemoval: false,
   })
 
+  // A fix or a filter can empty the page being looked at, so step back to the last page that has rows.
   const pages = table.getPageCount()
-  useEffect(() => {
-    if (pagination.pageIndex > 0 && pagination.pageIndex >= pages) setPagination((current) => ({ ...current, pageIndex: Math.max(0, pages - 1) }))
-  }, [pages, pagination.pageIndex])
+  if (pagination.pageIndex > 0 && pagination.pageIndex >= pages) setPagination({ ...pagination, pageIndex: Math.max(0, pages - 1) })
 
   const options = useMemo(() => {
     const tally = (pick: (row: Row) => string) => rows.reduce((counts, row) => counts.set(pick(row), (counts.get(pick(row)) ?? 0) + 1), new Map<string, number>())

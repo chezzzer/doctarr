@@ -15,7 +15,9 @@ export default function App() {
   const client = useQueryClient()
   const navigate = useNavigate()
   const go = useRef(navigate)
-  go.current = navigate
+  useEffect(() => {
+    go.current = navigate
+  })
   useEffect(() => connect(client, (path) => go.current(path)), [client])
 
   const { data: folders, error } = useQuery(rootFoldersQuery)
