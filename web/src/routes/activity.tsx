@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import type { Job } from "@server/api/types.ts"
 import { ClockCounterClockwiseIcon } from "@phosphor-icons/react"
 import { format, isToday, isYesterday } from "date-fns"
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router"
 import { JobCard } from "@/components/job-card"
 import { Button } from "@/components/ui/button"
@@ -10,6 +10,9 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Skeleton } from "@/components/ui/skeleton"
 import { bytes, count } from "@/lib/format"
 import { historyQuery, overviewQuery, queueQuery } from "@/lib/queries"
+
+// A long queue is cut to its head, since "fix all" on a big library queues hundreds.
+const queueShown = 6
 
 const day = (at: number) => (isToday(at) ? "Today" : isYesterday(at) ? "Yesterday" : format(at, "EEEE d MMMM"))
 
@@ -20,6 +23,7 @@ export function Activity() {
   const [params, setParams] = useSearchParams()
   const open = params.get("job") ? Number(params.get("job")) : undefined
   const list = useRef<HTMLDivElement>(null)
+  const [showAll, setShowAll] = useState(false)
 
   const toggle = (id: number) => setParams(open === id ? {} : { job: String(id) }, { replace: true })
 
@@ -51,6 +55,9 @@ export function Activity() {
       </div>
     )
   }
+
+  // The fix a link points at is shown even when it sits past the cut.
+  const allQueued = showAll || queue.findIndex((job) => job.id === open) >= queueShown
 
   if (!queue.length && !history.length) {
     return (
@@ -86,10 +93,18 @@ export function Activity() {
         <section>
           <h2 className="mb-2 text-sm font-medium">Queue</h2>
           <ol className="flex flex-col gap-2">
-            {queue.map((job) => (
+            {(allQueued ? queue : queue.slice(0, queueShown)).map((job) => (
               <JobCard key={job.id} job={job} open={open === job.id} onToggle={() => toggle(job.id)} />
             ))}
           </ol>
+          {!allQueued && queue.length > queueShown && (
+            <div className="mt-2 flex items-center gap-3 px-1 text-muted-foreground">
+              <span>{count(queue.length - queueShown, "more fix", "more fixes")} waiting</span>
+              <Button variant="outline" size="sm" onClick={() => setShowAll(true)}>
+                Show all
+              </Button>
+            </div>
+          )}
         </section>
       )}
 
