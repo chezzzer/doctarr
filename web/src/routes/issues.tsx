@@ -40,7 +40,7 @@ import { issuesQuery, rootFoldersQuery, rulesQuery } from "@/lib/queries"
 type Fix = "fixable" | "fixing" | "failed" | "none"
 type Row = Issue & { folder: string; fix: Fix }
 
-const fixNames: Record<Fix, string> = { fixable: "Can be fixed", fixing: "Being fixed", failed: "Fix failed", none: "No fix available" }
+const fixNames: Record<Fix, string> = { fixable: "Can be fixed", fixing: "Being fixed", failed: "Fix failed", none: "Left alone" }
 const rank: Record<Severity, number> = { error: 0, warning: 1, info: 2 }
 
 const features = tableFeatures({
