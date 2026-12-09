@@ -1,0 +1,11 @@
+{
+  "id": "generic",
+  "name": "Generic",
+  "subject": "Most players",
+  "summary": "No device in particular. Trusts your player or media server with every common audio format and flags only what almost nothing can play.",
+  "audio": {
+    "playable": ["ac3", "eac3", "aac", "mp3", "mp2", "flac", "opus", "vorbis", "pcm", "dts", "truehd", "mlp", "alac"],
+    "firstTrackOnly": false
+  },
+  "compatibilityTrack": { "codec": "eac3", "name": "Dolby Digital Plus" }
+}
