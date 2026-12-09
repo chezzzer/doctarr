@@ -23,6 +23,8 @@ export function connect(client: QueryClient, open: (path: string) => void) {
   let flush: ReturnType<typeof setTimeout> | undefined
   // Fixes that finished while others were still waiting behind them.
   let run = 0
+  // Whether each fix seen on the socket is still waiting or running.
+  const pending = new Map<number, boolean>()
 
   // A scan can send hundreds of events a second. Lists are refetched at most a few times a second.
   function refresh(...keys: string[]) {
@@ -56,7 +58,12 @@ export function connect(client: QueryClient, open: (path: string) => void) {
         const { id, status, name, original } = event.data
         refresh("queue", "history", "job", "issues", "overview")
         // A run of fixes gets one toast when it ends, not one for each file.
-        const others = (client.getQueryData<Job[]>(["queue"]) ?? []).some((job) => job.id !== id)
+        // The cached queue lags behind the socket, so it only speaks for fixes queued before this page opened.
+        const ended = status !== "queued" && status !== "running"
+        pending.set(id, !ended)
+        const others =
+          [...pending.values()].some(Boolean) ||
+          (client.getQueryData<Job[]>(["queue"]) ?? []).some((job) => !pending.has(job.id))
         const fixed = status === "done" && original === "kept"
         if (fixed && (others || run > 0)) run++
         else if (fixed) {
@@ -72,7 +79,7 @@ export function connect(client: QueryClient, open: (path: string) => void) {
             },
           })
         }
-        if (run > 0 && !others && status !== "queued" && status !== "running") {
+        if (run > 0 && !others && ended) {
           toast.success(run === 1 ? "Fixed 1 file" : `Fixed ${run.toLocaleString()} files`, {
             duration: 10_000,
             action: { label: "Review", onClick: () => open("/activity") },
