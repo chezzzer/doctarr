@@ -4,7 +4,7 @@ import { join } from "node:path"
 import fastifyStatic from "@fastify/static"
 import websocket from "@fastify/websocket"
 import { Cron } from "croner"
-import Fastify, { LogController } from "fastify"
+import Fastify, { LogController, type FastifyReply } from "fastify"
 import pretty from "pino-pretty"
 import { registerApi } from "./api/index.ts"
 import type { Status } from "./api/types.ts"
@@ -76,11 +76,14 @@ export async function createApp(config: Config) {
           if (path.includes("/assets/")) response.header("cache-control", "public, max-age=31536000, immutable")
         },
       })
+      const sendPage = (reply: FastifyReply) => reply.header("cache-control", "no-cache").type("text/html").send(page)
+      // The static plugin answers a folder with 403, so the front page gets its own route.
+      site.get("/", (_request, reply) => sendPage(reply))
       site.get("/index.html", (_request, reply) => reply.redirect(`${config.urlBase}/`))
       site.setNotFoundHandler((request, reply) => {
         const api = request.url.startsWith(`${config.urlBase}/api/`)
         if (request.method !== "GET" || api) return reply.code(404).send({ message: "Not found" })
-        return reply.header("cache-control", "no-cache").type("text/html").send(page)
+        return sendPage(reply)
       })
     },
     { prefix: config.urlBase },

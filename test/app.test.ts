@@ -164,3 +164,37 @@ test("the watcher picks up a new file once it has stopped changing, and forgets 
   await rm(folder, { recursive: true })
   await until(async () => !(await issueFor("New")))
 })
+
+test("the dashboard is served under a URL base, with deep links and API errors kept apart", async () => {
+  const web = join(home, "web")
+  await mkdir(join(web, "assets"), { recursive: true })
+  await Bun.write(join(web, "index.html"), '<html><head><base href="/" /></head><body>Doctarr</body></html>')
+  await Bun.write(join(web, "assets", "app.js"), "console.log(1)")
+
+  const config = loadConfig({ CONFIG_DIR: join(home, "config-based"), PORT: "0", WEB_DIR: web, URL_BASE: "doctarr/" })
+  const based = await createApp({ ...config, log: false, watch: false })
+  const origin = (await based.start()).replace("0.0.0.0", "127.0.0.1")
+  const get = (path: string) => fetch(`${origin}${path}`, { redirect: "manual", headers: { "x-api-key": based.apiKey } })
+
+  try {
+    for (const path of ["/doctarr/", "/doctarr/issues", "/doctarr/activity?job=3"]) {
+      const page = await get(path)
+      expect(page.status).toBe(200)
+      expect(page.headers.get("content-type")).toContain("text/html")
+      expect(await page.text()).toContain('<base href="/doctarr/" />')
+    }
+
+    const asset = await get("/doctarr/assets/app.js")
+    expect(asset.status).toBe(200)
+    expect(asset.headers.get("cache-control")).toContain("immutable")
+
+    expect((await get("/doctarr/ping")).status).toBe(200)
+    expect((await get("/")).headers.get("location")).toBe("/doctarr/")
+
+    const missing = await get("/doctarr/api/v1/nothing")
+    expect(missing.status).toBe(404)
+    expect(missing.headers.get("content-type")).toContain("application/json")
+  } finally {
+    await based.stop()
+  }
+})
