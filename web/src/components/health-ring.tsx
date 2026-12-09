@@ -12,16 +12,19 @@ export function HealthRing({ value, scanning, className, children }: Props) {
     <div className={cn("relative size-24 shrink-0", className)}>
       <svg viewBox="0 0 100 100" className="size-full -rotate-90" aria-hidden>
         <circle cx="50" cy="50" r={radius} fill="none" strokeWidth="8" className="stroke-muted" />
-        <circle
-          cx="50"
-          cy="50"
-          r={radius}
-          fill="none"
-          strokeWidth="8"
-          strokeLinecap="round"
-          strokeDasharray={`${share * length} ${length}`}
-          className={cn("transition-[stroke-dasharray] duration-500", scanning ? "stroke-primary dark:stroke-sidebar-primary" : "stroke-success")}
-        />
+        {/* A round cap draws a dot even at zero length, so nothing is drawn until there is something to show. */}
+        {share > 0 && (
+          <circle
+            cx="50"
+            cy="50"
+            r={radius}
+            fill="none"
+            strokeWidth="8"
+            strokeLinecap="round"
+            strokeDasharray={`${share * length} ${length}`}
+            className={cn("transition-[stroke-dasharray] duration-500", scanning ? "stroke-primary dark:stroke-sidebar-primary" : "stroke-success")}
+          />
+        )}
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">{children}</div>
     </div>
