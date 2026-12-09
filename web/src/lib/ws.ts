@@ -21,6 +21,8 @@ export function onLive(listener: Listener) {
 export function connect(client: QueryClient, open: (path: string) => void) {
   const stale = new Set<string>()
   let flush: ReturnType<typeof setTimeout> | undefined
+  // Fixes that finished while others were still waiting behind them.
+  let run = 0
 
   // A scan can send hundreds of events a second. Lists are refetched at most a few times a second.
   function refresh(...keys: string[]) {
@@ -53,7 +55,11 @@ export function connect(client: QueryClient, open: (path: string) => void) {
       case "job.updated": {
         const { id, status, name, original } = event.data
         refresh("queue", "history", "job", "issues", "overview")
-        if (status === "done" && original === "kept") {
+        // A run of fixes gets one toast when it ends, not one for each file.
+        const others = (client.getQueryData<Job[]>(["queue"]) ?? []).some((job) => job.id !== id)
+        const fixed = status === "done" && original === "kept"
+        if (fixed && (others || run > 0)) run++
+        else if (fixed) {
           toast.success(`Fixed ${name}`, {
             duration: 10_000,
             action: {
@@ -65,6 +71,13 @@ export function connect(client: QueryClient, open: (path: string) => void) {
                 ),
             },
           })
+        }
+        if (run > 0 && !others && status !== "queued" && status !== "running") {
+          toast.success(run === 1 ? "Fixed 1 file" : `Fixed ${run.toLocaleString()} files`, {
+            duration: 10_000,
+            action: { label: "Review", onClick: () => open("/activity") },
+          })
+          run = 0
         }
         break
       }
