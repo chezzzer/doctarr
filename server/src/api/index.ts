@@ -1,0 +1,176 @@
+import { readdir, stat } from "node:fs/promises"
+import { basename, dirname, join, resolve, sep } from "node:path"
+import type { FastifyInstance } from "fastify"
+import { ZodError } from "zod"
+import { rootById, roots, setSetting, setting, type Db } from "../db/index.ts"
+import type { Bus } from "../events/index.ts"
+import { Refused, type Jobs } from "../jobs/index.ts"
+import { profiles } from "../profiles/index.ts"
+import { rules } from "../rules/index.ts"
+import type { Scanner } from "../scanner/index.ts"
+import { browseQuery, command, fixRequest, idParams, issueChanges, limitQuery, rootFolderChanges, rootFolderInput, settingsChanges } from "./schemas.ts"
+import type { Directory, Settings, Status } from "./types.ts"
+import type { Views } from "./views.ts"
+
+type Deps = { db: Db; bus: Bus; scanner: Scanner; jobs: Jobs; views: Views; status: Status; configDir: string }
+
+class Invalid extends Error {}
+
+const hidden = new Set(["proc", "sys", "dev", "run", "boot", "etc", "bin", "sbin", "lib", "lib64", "usr", "var", "tmp", "root", "app", "config"])
+const isDir = (path: string) => stat(path).then((info) => info.isDirectory(), () => false)
+const within = (child: string, parent: string) => child === parent || child.startsWith(parent === sep ? sep : parent + sep)
+const title = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, views, status, configDir }: Deps) {
+  app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof Refused) return reply.code(409).send({ message: error.message })
+    if (error instanceof Invalid) return reply.code(400).send({ message: error.message })
+    if (error instanceof ZodError) return reply.code(400).send({ message: error.issues[0]?.message ?? "That request is not valid" })
+    const known = error as { statusCode?: number; message: string }
+    if (known.statusCode && known.statusCode < 500) return reply.code(known.statusCode).send({ message: known.message })
+    app.log.error(error)
+    return reply.code(500).send({ message: "Something went wrong. The log has the details." })
+  })
+
+  const id = (request: { params: unknown }) => idParams.parse(request.params).id
+  const settings = (): Settings => ({ recycleDays: setting(db, "recycleDays", 14), allowHardlinks: setting(db, "allowHardlinks", false) })
+
+  app.get("/system/status", () => status)
+  app.get("/profile", () => profiles.map(({ id, name, summary }) => ({ id, name, summary })))
+  app.get("/rule", () => rules.map(({ id, name, description }) => ({ id, name, description })))
+
+  app.get("/config", settings)
+
+  app.put("/config", (request) => {
+    const changes = settingsChanges.parse(request.body)
+    if (changes.recycleDays !== undefined) setSetting(db, "recycleDays", changes.recycleDays)
+    if (changes.allowHardlinks !== undefined) {
+      setSetting(db, "allowHardlinks", changes.allowHardlinks)
+      scanner.reevaluate()
+    }
+    return settings()
+  })
+
+  // Folders only, for picking a root folder. Starts where media is usually mounted.
+  app.get("/filesystem", async (request): Promise<Directory> => {
+    const asked = browseQuery.parse(request.query).path
+    let path = asked ? resolve(sep, asked) : sep
+    if (!asked) for (const usual of ["/media", "/data", "/mnt"]) if (await isDir(usual)) path = usual
+    const entries = await readdir(path, { withFileTypes: true }).catch(() => {
+      throw new Invalid("That folder can't be opened")
+    })
+    const directories = entries
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && !(path === sep && hidden.has(entry.name)))
+      .map((entry) => ({ name: entry.name, path: join(path, entry.name) }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+    return { path, parent: path === sep ? undefined : dirname(path), directories }
+  })
+
+  app.get("/rootfolder", () => Promise.all(roots(db).map(views.rootFolder)))
+
+  app.post("/rootfolder", async (request, reply) => {
+    const fields = rootFolderInput.parse(request.body)
+    const path = resolve(fields.path)
+    if (path === sep || within(path, resolve(configDir))) throw new Invalid("That folder can't be a root folder")
+    if (!(await isDir(path))) throw new Invalid("That folder does not exist")
+    const clash = roots(db).find((root) => within(path, root.path) || within(root.path, path))
+    if (clash) throw new Refused(clash.path === path ? "That folder is already a root folder" : `That folder overlaps the root folder ${clash.name}`)
+
+    const name = fields.name || title(basename(path))
+    const { lastInsertRowid } = db.run("insert into root_folders (path, name, kind, profile, mode, language, created_at) values (?, ?, ?, ?, ?, ?, ?)", [
+      path,
+      name,
+      fields.kind,
+      fields.profile,
+      fields.mode,
+      fields.language,
+      Date.now(),
+    ])
+    const root = rootById(db, Number(lastInsertRowid))!
+    bus.record("folder", `Added the root folder ${name}`, { rootFolderId: root.id })
+    scanner.addRoot(root)
+    bus.emit("rootfolder.changed", { id: root.id })
+    return reply.code(201).send(await views.rootFolder(root))
+  })
+
+  app.put("/rootfolder/:id", async (request) => {
+    const root = rootById(db, id(request))
+    if (!root) throw new Refused("That root folder is no longer there")
+    const fields = { ...root, ...rootFolderChanges.parse(request.body) }
+    const name = fields.name || root.name
+    db.run("update root_folders set name = ?, kind = ?, profile = ?, mode = ?, language = ? where id = ?", [
+      name,
+      fields.kind,
+      fields.profile,
+      fields.mode,
+      fields.language,
+      root.id,
+    ])
+    if (fields.profile !== root.profile || fields.language !== root.language) scanner.reevaluate(root.id)
+    bus.emit("rootfolder.changed", { id: root.id })
+    return views.rootFolder(rootById(db, root.id)!)
+  })
+
+  app.delete("/rootfolder/:id", (request, reply) => {
+    const root = rootById(db, id(request))
+    if (!root) return reply.code(204).send()
+    const active = db.query<{ id: number; status: string }, [number]>("select id, status from jobs where root_id = ? and status in ('queued', 'running')").all(root.id)
+    if (active.some((job) => job.status === "running")) throw new Refused("A fix is running in this root folder. Wait for it to finish or cancel it first.")
+    for (const job of active) jobs.cancel(job.id)
+    scanner.removeRoot(root.id)
+    db.run("delete from root_folders where id = ?", [root.id])
+    bus.record("folder", `Removed the root folder ${root.name}. Its files were not touched.`)
+    bus.emit("rootfolder.changed", { id: root.id })
+    return reply.code(204).send()
+  })
+
+  app.get("/overview", () => views.overview())
+  app.get("/activity", (request) => views.activity(limitQuery(20, 200).parse(request.query).limit))
+
+  app.get("/issue", () => views.issues())
+
+  app.get("/issue/:id", (request, reply) => views.issueDetail(id(request)) ?? reply.code(404).send({ message: "That issue is no longer there" }))
+
+  app.put("/issue/:id", (request, reply) => {
+    const { status } = issueChanges.parse(request.body)
+    const issue = db
+      .query<{ id: number; root_id: number }, [number]>("select i.id, f.root_id from issues i join files f on f.id = i.file_id where i.id = ?")
+      .get(id(request))
+    if (!issue) return reply.code(404).send({ message: "That issue is no longer there" })
+    db.run("update issues set status = ? where id = ?", [status, issue.id])
+    bus.emit("issue.changed", { id: issue.id, rootFolderId: issue.root_id })
+    return views.issueDetail(issue.id)
+  })
+
+  app.post("/issue/fix", (request) => {
+    const body = fixRequest.parse(request.body)
+    return "all" in body ? jobs.fixAll() : jobs.fixMany(body.ids)
+  })
+
+  app.get("/queue", () => views.queue())
+  app.get("/history", (request) => views.history(limitQuery(50, 500).parse(request.query).limit))
+  app.get("/job/:id", (request, reply) => views.jobDetail(id(request)) ?? reply.code(404).send({ message: "That fix is no longer there" }))
+
+  app.delete("/job/:id", (request, reply) => {
+    jobs.cancel(id(request))
+    return reply.code(204).send()
+  })
+
+  app.post("/job/:id/restore", async (request) => {
+    await jobs.restore(id(request))
+    return views.jobDetail(id(request))
+  })
+
+  app.post("/job/:id/confirm", async (request) => {
+    await jobs.confirm(id(request))
+    return views.jobDetail(id(request))
+  })
+
+  app.post("/command", (request, reply) => {
+    const body = command.parse(request.body)
+    if (body.rootFolderId === undefined) scanner.scanAll()
+    else if (rootById(db, body.rootFolderId)) scanner.scan(body.rootFolderId)
+    else throw new Refused("That root folder is no longer there")
+    return reply.code(202).send({ name: body.name })
+  })
+}
