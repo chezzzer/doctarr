@@ -107,6 +107,9 @@ async function checkFile(job: FixJob, options: FixOptions) {
   if (uid !== 0 && info.uid !== uid) {
     throw new Error(`The file belongs to user ${info.uid} but Doctarr runs as ${uid}, so its owner could not be kept. Set PUID and PGID to the owner of your media`)
   }
+  if (uid !== 0 && ![process.getgid?.(), ...(process.getgroups?.() ?? [])].includes(info.gid)) {
+    throw new Error(`The file belongs to group ${info.gid}, which Doctarr is not in, so its group could not be kept. Set PGID to the group of your media`)
+  }
   const original = await probe(job.path)
   const problem = mismatch(job.plan, original)
   if (problem) throw new Error(problem)
@@ -134,11 +137,13 @@ async function rewrite(db: Db, job: FixJob, plan: RewritePlan, options: FixOptio
   const recyclePath = await recyclePathFor(job)
 
   await step("preflight", { kind: "rewrite", path: job.path, size: info.size, mtimeMs: info.mtimeMs, tmp, recyclePath } satisfies Preflight)
-  await mkdir(dirname(tmp), { recursive: true })
-  await rm(tmp, { force: true })
 
   let recycled = false
   try {
+    // Both folders are made up front, so a library that can't be written to fails now rather than after the build.
+    await mkdir(dirname(tmp), { recursive: true })
+    await mkdir(dirname(recyclePath), { recursive: true })
+    await rm(tmp, { force: true })
     const started = Date.now()
     const built = await ffmpeg(rewriteArgs(plan, job.path, tmp, options.threads), {
       background: true,
