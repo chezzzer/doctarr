@@ -1,0 +1,75 @@
+# Install example, and the file CasaOS imports (App Store, Custom Install, Import).
+# Change the two media folders to where your library lives.
+name: doctarr
+
+services:
+  doctarr:
+    image: ghcr.io/chezzzer/doctarr:0.1.0
+    container_name: doctarr
+    restart: unless-stopped
+    ports:
+      - target: 8787
+        published: "8787"
+        protocol: tcp
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Etc/UTC}
+    volumes:
+      - type: bind
+        source: /DATA/AppData/doctarr
+        target: /config
+      - type: bind
+        source: /DATA/Media/Movies
+        target: /media/movies
+      - type: bind
+        source: /DATA/Media/TV
+        target: /media/tv
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+    x-casaos:
+      envs:
+        - container: PUID
+          description:
+            en_us: User the app runs as. Use the user that owns your media files.
+        - container: PGID
+          description:
+            en_us: Group the app runs as. Use the group that owns your media files.
+        - container: TZ
+          description:
+            en_us: Time zone, for the nightly check at 03:00.
+      ports:
+        - container: "8787"
+          description:
+            en_us: Web UI and API
+      volumes:
+        - container: /config
+          description:
+            en_us: Database, settings and logs
+        - container: /media/movies
+          description:
+            en_us: Movies. Mounted read-write so files can be fixed.
+        - container: /media/tv
+          description:
+            en_us: TV shows. Mounted read-write so files can be fixed.
+
+x-casaos:
+  architectures:
+    - amd64
+    - arm64
+  main: doctarr
+  author: Chezzer
+  developer: Chezzer
+  category: Media
+  icon: https://raw.githubusercontent.com/chezzzer/doctarr/main/web/public/doctarr.svg
+  title:
+    en_us: Doctarr
+  tagline:
+    en_us: Finds and fixes media files your devices can't play
+  description:
+    en_us: Doctarr checks every file in your library against what your TV can actually play, explains what is wrong in plain words and fixes it without re-encoding the video. Every original is kept in a Recycling Bin until you confirm the fix.
+  port_map: "8787"
+  scheme: http
+  index: /
