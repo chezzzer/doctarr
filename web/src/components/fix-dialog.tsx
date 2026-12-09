@@ -13,13 +13,22 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   )
 }
 
-type FixProps = { issue: IssueDetail; open: boolean; onOpenChange: (open: boolean) => void }
+type FixProps = { issue: IssueDetail; open: boolean; onOpenChange: (open: boolean) => void; onQueued?: (job: number) => void }
 
 // Says exactly what will change before anything does.
-export function FixDialog({ issue, open, onOpenChange }: FixProps) {
+export function FixDialog({ issue, open, onOpenChange, onQueued }: FixProps) {
   const fix = useFix()
   const rewrite = issue.kind === "rewrite"
-  const start = () => fix.mutate({ ids: [issue.id] }, { onSuccess: () => onOpenChange(false) })
+  const start = () =>
+    fix.mutate(
+      { ids: [issue.id] },
+      {
+        onSuccess({ queued }) {
+          if (queued[0]) onQueued?.(queued[0])
+          onOpenChange(false)
+        },
+      },
+    )
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

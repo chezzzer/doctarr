@@ -1,3 +1,4 @@
+import { CheckCircleIcon } from "@phosphor-icons/react"
 import { useQuery } from "@tanstack/react-query"
 import type { IssueDetail } from "@server/api/types.ts"
 import { useState } from "react"
@@ -11,7 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Skeleton } from "@/components/ui/skeleton"
 import type { ApiError } from "@/lib/api"
 import { about, bytes, runtime } from "@/lib/format"
-import { issueQuery, queueQuery, useDevice, useSetIssueStatus } from "@/lib/queries"
+import { issueQuery, jobQuery, queueQuery, useDevice, useRestore, useSetIssueStatus } from "@/lib/queries"
 
 // Why the Fix button is not offered, in words. Nothing when it is.
 function standing(issue: IssueDetail) {
@@ -23,7 +24,7 @@ function standing(issue: IssueDetail) {
   if (issue.mode === "report") return "This root folder is in report mode, so Doctarr changes nothing in it. Switch it to Ask before fixing in Settings."
 }
 
-function Body({ issue, onClose }: { issue: IssueDetail; onClose: () => void }) {
+function Body({ issue, onClose, onQueued }: { issue: IssueDetail; onClose: () => void; onQueued: (job: number) => void }) {
   const [confirming, setConfirming] = useState(false)
   const setStatus = useSetIssueStatus()
   const device = useDevice(issue.rootFolderId)
@@ -103,33 +104,60 @@ function Body({ issue, onClose }: { issue: IssueDetail; onClose: () => void }) {
           )
         )}
       </SheetFooter>
-      <FixDialog issue={issue} open={confirming} onOpenChange={setConfirming} />
+      <FixDialog issue={issue} open={confirming} onOpenChange={setConfirming} onQueued={onQueued} />
+    </>
+  )
+}
+
+// What the sheet shows once its issue is gone: the fix that removed it, with the way back, or a plain note.
+function Gone({ name, jobId, onClose }: { name?: string; jobId?: number; onClose: () => void }) {
+  const { data: job } = useQuery({ ...jobQuery(jobId ?? 0), enabled: jobId !== undefined })
+  const restore = useRestore()
+  const fixed = job?.status === "done" && job.original !== "restored"
+
+  return (
+    <>
+      <SheetHeader>
+        <SheetTitle className="flex items-start gap-2 pr-8 break-words">
+          {fixed && <CheckCircleIcon weight="fill" className="mt-0.5 size-4 shrink-0 text-success" />}
+          {fixed ? `Fixed ${job.name}` : name ? `${name} no longer has this issue` : "This issue is gone"}
+        </SheetTitle>
+        <SheetDescription>
+          {fixed
+            ? job.original === "kept"
+              ? "Every check passed. You can undo it here or from Activity."
+              : "Every check passed."
+            : "It was fixed, or the file was changed or removed."}
+        </SheetDescription>
+      </SheetHeader>
+      <div className="flex flex-wrap gap-2 px-4">
+        {fixed && job.original === "kept" && (
+          <Button variant="outline" disabled={restore.isPending} onClick={() => restore.mutate(job.id, { onSuccess: onClose })}>
+            Undo
+          </Button>
+        )}
+        <Button variant="outline" nativeButton={false} render={<Link to={jobId ? `/activity?job=${jobId}` : "/activity"} />}>
+          {fixed ? "See the checks" : "See what happened"}
+        </Button>
+      </div>
     </>
   )
 }
 
 export function IssueSheet({ id, onClose }: { id?: number; onClose: () => void }) {
   const { data, error } = useQuery({ ...issueQuery(id ?? 0), enabled: id !== undefined, retry: false })
+  const [started, setStarted] = useState<{ issue: number; job: number }>()
   // An issue stops existing the moment its fix lands or its file goes, often while this sheet is open on it.
   const gone = (error as ApiError | null)?.status === 404
+  const fixJob = started?.issue === id ? started?.job : data?.job?.id
 
   return (
     <Sheet open={id !== undefined} onOpenChange={(open) => !open && onClose()}>
       <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
         {gone ? (
-          <>
-            <SheetHeader>
-              <SheetTitle className="pr-8 break-words">{data ? `${data.name} no longer has this issue` : "This issue is gone"}</SheetTitle>
-              <SheetDescription>It was fixed, or the file was changed or removed.</SheetDescription>
-            </SheetHeader>
-            <div className="px-4">
-              <Button variant="outline" nativeButton={false} render={<Link to={data?.job ? `/activity?job=${data.job.id}` : "/activity"} />}>
-                See what happened
-              </Button>
-            </div>
-          </>
+          <Gone name={data?.name} jobId={fixJob} onClose={onClose} />
         ) : data ? (
-          <Body issue={data} onClose={onClose} />
+          <Body issue={data} onClose={onClose} onQueued={(job) => id !== undefined && setStarted({ issue: id, job })} />
         ) : (
           <SheetHeader>
             <SheetTitle>{error ? "This issue can't be loaded" : "Loading"}</SheetTitle>
