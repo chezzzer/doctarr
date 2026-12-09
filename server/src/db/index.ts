@@ -14,7 +14,8 @@ create table if not exists root_folders (
   profile text not null,
   mode text not null,
   language text not null default 'eng',
-  created_at integer not null
+  created_at integer not null,
+  scanned_at integer
 );
 
 create table if not exists files (
@@ -42,7 +43,6 @@ create table if not exists issues (
   blocked text,
   status text not null default 'open',
   created_at integer not null,
-  updated_at integer not null,
   unique (file_id, rule)
 );
 create index if not exists issues_status on issues(status);
@@ -55,6 +55,8 @@ create table if not exists jobs (
   path text not null,
   rule text not null,
   title text not null,
+  summary text not null,
+  kind text not null,
   plan text not null,
   status text not null,
   phase text,
@@ -104,3 +106,69 @@ export function openDb(path: string) {
 }
 
 export type Db = Database
+
+export type RootRow = {
+  id: number
+  path: string
+  name: string
+  kind: string
+  profile: string
+  mode: string
+  language: string
+  created_at: number
+  scanned_at: number | null
+}
+
+export type FileRow = {
+  id: number
+  root_id: number
+  path: string
+  size: number
+  mtime: number
+  nlink: number
+  probe: string | null
+  probe_error: string | null
+}
+
+export type JobRow = {
+  id: number
+  root_id: number | null
+  file_id: number | null
+  issue_id: number | null
+  path: string
+  rule: string
+  title: string
+  summary: string
+  kind: string
+  plan: string
+  status: string
+  phase: string | null
+  progress: number
+  command: string | null
+  log: string | null
+  checks: string | null
+  before: string | null
+  after: string | null
+  error: string | null
+  recycle_path: string | null
+  original: string | null
+  size: number | null
+  created_at: number
+  started_at: number | null
+  finished_at: number | null
+}
+
+export function setting<T>(db: Db, key: string, fallback: T): T {
+  const row = db.query<{ value: string }, [string]>("select value from settings where key = ?").get(key)
+  return row ? (JSON.parse(row.value) as T) : fallback
+}
+
+export function setSetting(db: Db, key: string, value: unknown) {
+  db.run("insert into settings (key, value) values (?, ?) on conflict (key) do update set value = excluded.value", [
+    key,
+    JSON.stringify(value),
+  ])
+}
+
+export const roots = (db: Db) => db.query<RootRow, []>("select * from root_folders order by name").all()
+export const rootById = (db: Db, id: number) => db.query<RootRow, [number]>("select * from root_folders where id = ?").get(id) ?? undefined

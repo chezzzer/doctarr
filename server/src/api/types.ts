@@ -1,0 +1,161 @@
+// The shapes the API and the WebSocket send. The web app imports these, so this file imports nothing.
+
+export type Mode = "report" | "ask"
+export type Kind = "movies" | "tv"
+export type Severity = "error" | "warning" | "info"
+
+export type Status = {
+  version: string
+  urlBase: string
+  startedAt: number
+  ffmpeg: string
+  mkvpropedit: string
+  user: number
+  group: number
+  settleSeconds: number
+}
+
+export type Settings = { recycleDays: number; allowHardlinks: boolean }
+
+export type Profile = { id: string; name: string; summary: string }
+
+export type Rule = { id: string; name: string; description: string }
+
+export type Directory = { path: string; parent?: string; directories: { name: string; path: string }[] }
+
+export type RootFolderInput = { path: string; name?: string; kind: Kind; profile: string; mode: Mode; language?: string }
+
+export type RootFolder = {
+  id: number
+  path: string
+  name: string
+  kind: Kind
+  profile: string
+  mode: Mode
+  language: string
+  accessible: boolean
+  files: number
+  healthy: number
+  unreadable: number
+  issues: Record<Severity, number>
+  fixable: number
+  scan?: { done: number; total: number }
+  scannedAt?: number
+  freeSpace?: number
+  totalSpace?: number
+}
+
+export type Overview = {
+  rootFolders: RootFolder[]
+  rules: (Rule & { count: number; fixable: number; severity: Severity })[]
+  fixable: { count: number; bytes: number; seconds: number; measured: boolean }
+  recycle: { count: number; bytes: number; days: number }
+  fixed: number
+}
+
+export type Activity = {
+  id: number
+  at: number
+  kind: "scan" | "fixed" | "failed" | "restored" | "confirmed" | "folder" | "warning"
+  message: string
+  rootFolderId?: number
+  jobId?: number
+}
+
+export type Track = {
+  type: "video" | "audio" | "subtitle" | "attachment" | "data"
+  label: string
+  language?: string
+  title?: string
+  default: boolean
+  forced: boolean
+  // Audio only: whether the root folder's device plays this track as it is.
+  playable?: boolean
+  change?: "added" | "moved" | "flags"
+}
+
+export type Tracks = { before: Track[]; after?: Track[] }
+
+export type JobState = "queued" | "running" | "done" | "failed" | "cancelled"
+
+export type Issue = {
+  id: number
+  rootFolderId: number
+  path: string
+  name: string
+  rule: string
+  severity: Severity
+  title: string
+  fixable: boolean
+  blocked?: "hardlinked"
+  status: "open" | "ignored"
+  size: number
+  createdAt: number
+  job?: { id: number; status: JobState }
+}
+
+export type IssueDetail = Issue & {
+  detail: string
+  ruleName: string
+  summary?: string
+  kind?: "rewrite" | "flags"
+  folder: string
+  duration: number
+  mode: Mode
+  tracks: Tracks
+  estimate?: { seconds: number; measured: boolean; bytes: number }
+  recycleDays: number
+}
+
+export type Check = { id: string; label: string; ok: boolean; detail?: string }
+
+export type Job = {
+  id: number
+  rootFolderId?: number
+  path: string
+  name: string
+  rule: string
+  title: string
+  summary: string
+  kind: "rewrite" | "flags"
+  status: JobState
+  phase?: "building" | "verifying" | "swapping"
+  progress: number
+  bytesPerSecond?: number
+  eta?: number
+  size: number
+  error?: string
+  // What became of the file as it was before the fix.
+  original?: "kept" | "restored" | "confirmed" | "expired"
+  expiresAt?: number
+  createdAt: number
+  startedAt?: number
+  finishedAt?: number
+}
+
+export type JobDetail = Job & {
+  command?: string
+  log: string[]
+  checks: Check[]
+  tracks?: Tracks
+  recyclePath?: string
+}
+
+export type FixRequest = { ids?: number[]; all?: boolean }
+export type FixResponse = { queued: number[]; skipped: { id: number; reason: string }[] }
+
+export type Events = {
+  hello: { version: string }
+  activity: Activity
+  "scan.progress": { rootFolderId: number; scanning: boolean; done: number; total: number }
+  "issue.created": { id: number; rootFolderId: number; rule: string; path: string }
+  "issue.changed": { id: number; rootFolderId: number }
+  "job.updated": { id: number; status: JobState }
+  "job.progress": { id: number; phase: NonNullable<Job["phase"]>; progress: number; bytesPerSecond?: number; eta?: number }
+  "job.verified": { id: number }
+  "job.swapped": { id: number }
+  "job.failed": { id: number; error: string }
+  "rootfolder.changed": { id: number }
+}
+
+export type ServerEvent = { [K in keyof Events]: { type: K; data: Events[K] } }[keyof Events]
