@@ -141,7 +141,10 @@ test("a root folder in report mode is never changed", async () => {
   expect(refused.body.queued).toEqual([])
   const one = await api<{ skipped: { reason: string }[] }>("/issue/fix", "POST", { ids: [(await issueFor("Reorder"))!.id] })
   expect(one.body.skipped[0]!.reason).toContain("report mode")
-  await api(`/rootfolder/${root!.id}`, "PUT", { mode: "ask" })
+  await api(`/rootfolder/${root!.id}`, "PUT", { language: "fra" })
+  const changed = await api<{ mode: string; language: string }>(`/rootfolder/${root!.id}`, "PUT", { mode: "ask" })
+  expect(changed.body).toMatchObject({ mode: "ask", language: "fra" })
+  await api(`/rootfolder/${root!.id}`, "PUT", { language: "eng" })
 })
 
 test("an ignored issue is left out of what can be fixed", async () => {

@@ -1,20 +1,22 @@
 import { z } from "zod"
 import { profiles } from "../profiles/index.ts"
 
+const language = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z]{2,3}$/, "Language must be a two or three letter code, like eng")
+
 const rootFields = {
   name: z.string().trim().max(60).optional(),
   kind: z.enum(["movies", "tv"], "Kind must be movies or tv"),
   profile: z.string().refine((id) => profiles.some((profile) => profile.id === id), "Unknown device profile"),
   mode: z.enum(["report", "ask"], "Mode must be report or ask"),
-  language: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .regex(/^[a-z]{2,3}$/, "Language must be a two or three letter code, like eng")
-    .default("eng"),
+  language,
 }
 
-export const rootFolderInput = z.object({ path: z.string().startsWith("/", "Choose a folder"), ...rootFields })
+// The default lives here only. On the partial schema below it would overwrite the saved language on every change.
+export const rootFolderInput = z.object({ path: z.string().startsWith("/", "Choose a folder"), ...rootFields, language: language.default("eng") })
 export const rootFolderChanges = z.object(rootFields).partial()
 
 export const settingsChanges = z
