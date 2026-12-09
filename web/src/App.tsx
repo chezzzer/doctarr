@@ -1,21 +1,50 @@
-import { Button } from "@/components/ui/button"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useEffect, useRef } from "react"
+import { Navigate, Route, Routes, useNavigate } from "react-router"
+import { AppShell } from "@/components/app-shell"
+import { Spinner } from "@/components/ui/spinner"
+import { rootFoldersQuery } from "@/lib/queries"
+import { connect } from "@/lib/ws"
+import { Activity } from "@/routes/activity"
+import { Issues } from "@/routes/issues"
+import { Overview } from "@/routes/overview"
+import { Settings } from "@/routes/settings"
+import { Setup } from "@/routes/setup"
 
-export function App() {
-  return (
-    <div className="flex min-h-svh p-6">
-      <div className="flex max-w-md min-w-0 flex-col gap-4 text-sm leading-loose">
-        <div>
-          <h1 className="font-medium">Project ready!</h1>
-          <p>You may now add components and start building.</p>
-          <p>We&apos;ve already added the button component for you.</p>
-          <Button className="mt-2">Button</Button>
-        </div>
-        <div className="font-mono text-xs text-muted-foreground">
-          (Press <kbd>d</kbd> to toggle dark mode)
-        </div>
+export default function App() {
+  const client = useQueryClient()
+  const navigate = useNavigate()
+  const go = useRef(navigate)
+  go.current = navigate
+  useEffect(() => connect(client, (path) => go.current(path)), [client])
+
+  const { data: folders, error } = useQuery(rootFoldersQuery)
+
+  if (!folders) {
+    return (
+      <div className="flex min-h-svh flex-col items-center justify-center gap-2 p-6 text-center">
+        {error ? (
+          <>
+            <p className="text-sm font-medium">Can't reach Doctarr</p>
+            <p className="text-muted-foreground">{error.message}. This page tries again by itself.</p>
+          </>
+        ) : (
+          <Spinner className="size-5 text-muted-foreground" />
+        )}
       </div>
-    </div>
+    )
+  }
+
+  return (
+    <Routes>
+      <Route path="setup" element={<Setup />} />
+      <Route element={folders.length ? <AppShell /> : <Navigate to="/setup" replace />}>
+        <Route index element={<Overview />} />
+        <Route path="issues" element={<Issues />} />
+        <Route path="activity" element={<Activity />} />
+        <Route path="settings" element={<Settings />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
   )
 }
-
-export default App
