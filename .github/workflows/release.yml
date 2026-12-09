@@ -16,6 +16,7 @@ jobs:
           bun-version: "1.4"
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
+      - run: bun run --cwd web lint
       - run: bun run build
       # The tests need Linux, ffmpeg and mkvtoolnix, so they run in the same image the app does.
       - run: docker compose -f compose.dev.yml run --rm test
