@@ -3,7 +3,6 @@ import { Link } from "react-router"
 import { phaseOf, remaining } from "@/components/job-progress"
 import { Progress } from "@/components/ui/progress"
 import { Spinner } from "@/components/ui/spinner"
-import { count } from "@/lib/format"
 import { queueQuery } from "@/lib/queries"
 
 // The fix in flight, pinned to the bottom of every page.
@@ -31,7 +30,7 @@ export function RunningJob() {
           <Progress value={percent} className="mt-1.5" aria-label={`Fixing ${job.name}`} />
           <div className="mt-1 flex justify-between gap-3 text-muted-foreground">
             <span className="truncate">{phaseOf(job)}</span>
-            {waiting > 0 && <span className="shrink-0">{count(waiting, "more")} waiting</span>}
+            {waiting > 0 && <span className="shrink-0">{waiting.toLocaleString()} more waiting</span>}
           </div>
         </div>
       </div>
