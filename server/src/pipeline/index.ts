@@ -309,6 +309,16 @@ export async function discardOriginal(db: Db, jobId: number) {
   write(db, jobId, "purged")
 }
 
+// Where the journal says a job ended up. Used at startup to bring the jobs table back in line with it.
+export function journalEnd(db: Db, jobId: number) {
+  const step = lastStep(db, jobId)
+  return {
+    step,
+    recyclePath: read<Preflight>(db, jobId, "preflight")?.recyclePath,
+    error: step === "failed" ? read<{ error: string }>(db, jobId, "failed")?.error : undefined,
+  }
+}
+
 export type Repaired = { jobId: number; outcome: "failed" | "completed" | "restored"; message: string }
 
 // Finishes or undoes whatever a crash left half done. Run once at startup, before any job starts.
