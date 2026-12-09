@@ -42,8 +42,7 @@ const failed = (error: Error) => toast.error(error.message)
 export function useFix() {
   return useMutation({
     mutationFn: (request: FixRequest) => api<FixResponse>("/issue/fix", "POST", request),
-    onSuccess({ queued, skipped }) {
-      if (queued.length) toast.success(queued.length === 1 ? "Fix queued" : `${queued.length} fixes queued`)
+    onSuccess({ skipped }) {
       if (skipped.length) toast.warning(skipped.length === 1 ? skipped[0]!.reason : `${skipped.length} files were skipped`)
     },
     onError: failed,

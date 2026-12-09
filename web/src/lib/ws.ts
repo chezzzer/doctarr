@@ -55,6 +55,7 @@ export function connect(client: QueryClient, open: (path: string) => void) {
         refresh("queue", "history", "job", "issues", "overview")
         if (status === "done" && original === "kept") {
           toast.success(`Fixed ${name}`, {
+            duration: 10_000,
             action: {
               label: "Undo",
               onClick: () =>
