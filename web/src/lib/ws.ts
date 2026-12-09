@@ -1,0 +1,110 @@
+import type { QueryClient } from "@tanstack/react-query"
+import type { Activity, Job, JobDetail, Overview, RootFolder, ServerEvent } from "@server/api/types.ts"
+import ReconnectingWebSocket from "partysocket/ws"
+import { toast } from "sonner"
+import { api, apiKey, base } from "@/lib/api"
+
+type Listener = (live: boolean) => void
+
+let live = false
+const listeners = new Set<Listener>()
+
+export const isLive = () => live
+
+export function onLive(listener: Listener) {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+
+// One socket for the whole app. Events patch the query cache where they carry the data,
+// and mark lists stale where they don't. After a reconnect everything is read again from the API.
+export function connect(client: QueryClient, open: (path: string) => void) {
+  const stale = new Set<string>()
+  let flush: ReturnType<typeof setTimeout> | undefined
+
+  // A scan can send hundreds of events a second. Lists are refetched at most a few times a second.
+  function refresh(...keys: string[]) {
+    keys.forEach((key) => stale.add(key))
+    flush ??= setTimeout(() => {
+      flush = undefined
+      for (const key of stale) client.invalidateQueries({ queryKey: [key] })
+      stale.clear()
+    }, 250)
+  }
+
+  function setScan(folder: RootFolder, event: Extract<ServerEvent, { type: "scan.progress" }>["data"]): RootFolder {
+    if (folder.id !== event.rootFolderId) return folder
+    return { ...folder, scan: event.scanning ? { done: event.done, total: event.total } : undefined }
+  }
+
+  function handle(event: ServerEvent) {
+    switch (event.type) {
+      case "scan.progress":
+        client.setQueryData<Overview>(["overview"], (old) => old && { ...old, rootFolders: old.rootFolders.map((folder) => setScan(folder, event.data)) })
+        client.setQueryData<RootFolder[]>(["rootfolders"], (old) => old?.map((folder) => setScan(folder, event.data)))
+        if (!event.data.scanning) refresh("overview", "rootfolders", "issues")
+        break
+      case "job.progress": {
+        const patch = (job: Job) => (job.id === event.data.id ? { ...job, ...event.data, status: "running" as const } : job)
+        client.setQueryData<Job[]>(["queue"], (old) => old?.map(patch))
+        client.setQueryData<JobDetail>(["job", event.data.id], (old) => old && { ...old, ...event.data })
+        break
+      }
+      case "job.updated": {
+        const { id, status, name, original } = event.data
+        refresh("queue", "history", "job", "issues", "overview")
+        if (status === "done" && original === "kept") {
+          toast.success(`Fixed ${name}`, {
+            action: {
+              label: "Undo",
+              onClick: () =>
+                api(`/job/${id}/restore`, "POST").then(
+                  () => toast.success(`Put back the original of ${name}`),
+                  (error: Error) => toast.error(error.message),
+                ),
+            },
+          })
+        }
+        break
+      }
+      case "job.failed":
+        toast.error(`Could not fix the file`, {
+          description: event.data.error,
+          action: { label: "See why", onClick: () => open(`/activity?job=${event.data.id}`) },
+        })
+        break
+      case "job.verified":
+      case "job.swapped":
+        refresh("job")
+        break
+      case "issue.created":
+      case "issue.changed":
+        refresh("issues", "overview")
+        break
+      case "rootfolder.changed":
+        refresh("rootfolders", "overview", "issues")
+        break
+      case "activity":
+        client.setQueryData<Activity[]>(["activity"], (old) => old && [event.data, ...old].slice(0, 12))
+        break
+    }
+  }
+
+  const address = async () => `${location.origin.replace(/^http/, "ws")}${base}/ws?apikey=${await apiKey()}`
+  const socket = new ReconnectingWebSocket(address, undefined, { maxReconnectionDelay: 5000 })
+  let connectedBefore = false
+
+  const setLive = (value: boolean) => {
+    live = value
+    listeners.forEach((listener) => listener(value))
+  }
+
+  socket.addEventListener("open", () => {
+    if (connectedBefore) client.invalidateQueries()
+    connectedBefore = true
+    setLive(true)
+  })
+  socket.addEventListener("close", () => setLive(false))
+  socket.addEventListener("message", (message) => handle(JSON.parse(String(message.data)) as ServerEvent))
+  return () => socket.close()
+}
