@@ -159,7 +159,7 @@ Run by `bun run test` inside the Linux image, against real files built with ffmp
 
 Checked by hand on the built image: running as a non-root user, a `docker kill` in the middle of a fix followed by a restart, static files and deep links with and without `URL_BASE`, and the arm64 build starting under emulation.
 
-The dashboard was checked by hand in a browser at desktop and phone widths, in both themes. It has no automated tests.
+The dashboard was checked by hand in a browser: every screen and dialog at desktop and phone widths in the dark theme, and the main screens in the light theme. It has no automated tests.
 
 Not tested:
 
@@ -167,7 +167,7 @@ Not tested:
 - The Recycling Bin emptying itself once an original's time is up. The code is there, with no test.
 - A real Samsung TV. The profile comes from Samsung's published format support and one household's experience.
 - Libraries on NFS or SMB.
-- Very large libraries. The biggest scan tried was 700 files.
+- Very large libraries. The biggest scan tried was 700 files, and the longest run of fixes was 122.
 - arm64 hardware. The image was only run under emulation.
 
 ## Not yet
