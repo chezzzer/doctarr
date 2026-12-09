@@ -1,0 +1,40 @@
+name: doctarr-dev
+
+services:
+  test:
+    build:
+      context: .
+      target: dev
+    command: bun test
+    mem_limit: 2g
+    environment:
+      DOCTARR_SCRATCH: /scratch
+      DOCTARR_TINYFS: /tinyfs
+    volumes:
+      - ./server/src:/app/server/src:ro
+      - ./test:/app/test:ro
+      - scratch:/scratch
+    tmpfs:
+      - /tinyfs:size=24m
+
+  app:
+    build:
+      context: .
+      target: dev
+    command: bun server/src/index.ts
+    mem_limit: 2g
+    ports:
+      - "8787:8787"
+    environment:
+      CONFIG_DIR: /config
+      SETTLE_SECONDS: 10
+    volumes:
+      - ./server/src:/app/server/src:ro
+      - ./test:/app/test:ro
+      - config:/config
+      - media:/media
+
+volumes:
+  scratch:
+  config:
+  media:
