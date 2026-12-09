@@ -61,7 +61,7 @@ export function createJobs({ db, bus, scanner, options, log }: Deps) {
   function estimate(size: number, kind: string) {
     if (kind === "flags") return { seconds: 5, measured: true }
     const { bytesPerSecond, measured } = pace()
-    return { seconds: Math.max(10, Math.ceil(size / bytesPerSecond)), measured }
+    return { seconds: Math.max(2, Math.ceil(size / bytesPerSecond)), measured }
   }
 
   function fix(issueId: number) {
