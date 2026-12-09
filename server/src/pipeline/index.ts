@@ -145,6 +145,9 @@ async function rewrite(db: Db, job: FixJob, plan: RewritePlan, options: FixOptio
     await mkdir(dirname(recyclePath), { recursive: true })
     await rm(tmp, { force: true })
     const started = Date.now()
+    // Progress goes by bytes written. The time ffmpeg reports stalls on a sparse stream, such as subtitles with long gaps.
+    const added = plan.streams.reduce((sum, stream) => sum + (stream.encode ? (Number.parseFloat(stream.encode.bitrate) * 1000 * original.duration) / 8 : 0), 0)
+    const expected = info.size + added
     const built = await ffmpeg(rewriteArgs(plan, job.path, tmp, options.threads), {
       background: true,
       memoryLimitMb: options.memoryLimitMb,
@@ -152,7 +155,7 @@ async function rewrite(db: Db, job: FixJob, plan: RewritePlan, options: FixOptio
       onProgress: (p) =>
         options.onProgress?.({
           phase: "building",
-          fraction: original.duration ? Math.min(1, p.seconds / original.duration) * 0.4 : 0,
+          fraction: Math.min(1, p.bytes / expected) * 0.4,
           bytesPerSecond: p.bytes / Math.max(1, (Date.now() - started) / 1000),
         }),
     })
