@@ -79,7 +79,7 @@ export function createJobs({ db, bus, scanner, options, log }: Deps) {
       [root.id, issue.file_id, issueId, issue.path, issue.rule, issue.title, proposal.summary, proposal.plan.kind, JSON.stringify(proposal.plan), issue.size, Date.now()],
     )
     const id = Number(lastInsertRowid)
-    bus.emit("job.updated", { id, status: "queued" })
+    bus.emit("job.updated", { id, status: "queued", name: basename(issue.path) })
     bus.emit("issue.changed", { id: issueId, rootFolderId: root.id })
     enqueue(id)
     return id
@@ -115,7 +115,7 @@ export function createJobs({ db, bus, scanner, options, log }: Deps) {
         await run(job).catch((error) => {
           log.error(error)
           db.run("update jobs set status = 'failed', phase = null, error = ?, finished_at = ? where id = ?", [message(error), Date.now(), id])
-          bus.emit("job.updated", { id, status: "failed" })
+          bus.emit("job.updated", { id, status: "failed", name: basename(job.path) })
         })
         current = undefined
       })
@@ -128,7 +128,7 @@ export function createJobs({ db, bus, scanner, options, log }: Deps) {
     const live: Live = { progress: 0 }
     current = { id: job.id, path: job.path, abort, live }
     db.run("update jobs set status = 'running', started_at = ?, finished_at = null, progress = 0, phase = null, error = null where id = ?", [started, job.id])
-    bus.emit("job.updated", { id: job.id, status: "running" })
+    bus.emit("job.updated", { id: job.id, status: "running", name: basename(job.path) })
 
     const root = job.root_id ? rootById(db, job.root_id) : undefined
     let saved = 0
@@ -189,7 +189,7 @@ export function createJobs({ db, bus, scanner, options, log }: Deps) {
       bus.emit("job.failed", { id: job.id, error: result.error ?? "Unknown error" })
       bus.record("failed", `Could not fix ${basename(job.path)}: ${result.error}`, refs)
     }
-    bus.emit("job.updated", { id: job.id, status })
+    bus.emit("job.updated", { id: job.id, status, name: basename(job.path), original: result.ok ? "kept" : undefined })
     if (job.issue_id && job.root_id) bus.emit("issue.changed", { id: job.issue_id, rootFolderId: job.root_id })
   }
 
@@ -199,7 +199,7 @@ export function createJobs({ db, bus, scanner, options, log }: Deps) {
     if (current?.id === id) return current.abort.abort()
     if (job.status !== "queued") throw new Refused("That fix has already finished")
     db.run("update jobs set status = 'cancelled', finished_at = ? where id = ?", [Date.now(), id])
-    bus.emit("job.updated", { id, status: "cancelled" })
+    bus.emit("job.updated", { id, status: "cancelled", name: basename(job.path) })
     if (job.issue_id && job.root_id) bus.emit("issue.changed", { id: job.issue_id, rootFolderId: job.root_id })
   }
 
@@ -223,7 +223,7 @@ export function createJobs({ db, bus, scanner, options, log }: Deps) {
     db.run("update jobs set original = 'restored' where id = ?", [id])
     await scanner.refresh(job.path)
     bus.record("restored", `Put back the original of ${basename(job.path)}`, { jobId: id, rootFolderId: job.root_id ?? undefined })
-    bus.emit("job.updated", { id, status: "done" })
+    bus.emit("job.updated", { id, status: "done", name: basename(job.path), original: "restored" })
   }
 
   async function discard(id: number, outcome: "confirmed" | "expired") {
@@ -235,7 +235,7 @@ export function createJobs({ db, bus, scanner, options, log }: Deps) {
     if (outcome === "confirmed") {
       bus.record("confirmed", `Confirmed ${basename(job.path)} as good`, { jobId: id, rootFolderId: job.root_id ?? undefined })
     }
-    bus.emit("job.updated", { id, status: "done" })
+    bus.emit("job.updated", { id, status: "done", name: basename(job.path), original: outcome })
   }
 
   // Removes originals that have been kept longer than the Recycling Bin setting allows.

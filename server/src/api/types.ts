@@ -150,7 +150,7 @@ export type Events = {
   "scan.progress": { rootFolderId: number; scanning: boolean; done: number; total: number }
   "issue.created": { id: number; rootFolderId: number; rule: string; path: string }
   "issue.changed": { id: number; rootFolderId: number }
-  "job.updated": { id: number; status: JobState }
+  "job.updated": { id: number; status: JobState; name: string; original?: Job["original"] }
   "job.progress": { id: number; phase: NonNullable<Job["phase"]>; progress: number; bytesPerSecond?: number; eta?: number }
   "job.verified": { id: number }
   "job.swapped": { id: number }
