@@ -92,6 +92,8 @@ export type Issue = {
   size: number
   createdAt: number
   job?: { id: number; status: JobState }
+  // The last fix for this file, when it failed and the file has not changed since.
+  failedJob?: number
 }
 
 export type IssueDetail = Issue & {

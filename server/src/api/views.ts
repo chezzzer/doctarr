@@ -1,7 +1,7 @@
 import { statfs } from "node:fs/promises"
 import { basename, dirname, relative } from "node:path"
 import { rootById, roots, setting, type Db, type JobRow, type RootRow } from "../db/index.ts"
-import { fixableNow, type Jobs } from "../jobs/index.ts"
+import { failedFix, fixableNow, type Jobs } from "../jobs/index.ts"
 import type { FixPlan } from "../pipeline/plan.ts"
 import type { Probe } from "../probe/ffprobe.ts"
 import { profileById } from "../profiles/index.ts"
@@ -29,10 +29,11 @@ type IssueRecord = {
   probe: string | null
   job_id: number | null
   job_status: Job["status"] | null
+  failed_job: number | null
 }
 
 const day = 86_400_000
-const issueQuery = `select i.*, f.root_id, f.path, f.size, f.probe, j.id as job_id, j.status as job_status
+const issueQuery = `select i.*, f.root_id, f.path, f.size, f.probe, j.id as job_id, j.status as job_status, ${failedFix} as failed_job
   from issues i join files f on f.id = i.file_id
   left join jobs j on j.id = (select max(id) from jobs where path = f.path and status in ('queued', 'running'))`
 
@@ -128,6 +129,7 @@ export function createViews({ db, scanner, jobs }: Deps) {
       size: row.size,
       createdAt: row.created_at,
       job: row.job_id && row.job_status ? { id: row.job_id, status: row.job_status } : undefined,
+      failedJob: row.failed_job ?? undefined,
     }
   }
 

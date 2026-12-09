@@ -27,9 +27,14 @@ export const blockedReasons = {
   hardlinked: "This file is hardlinked, usually because a torrent client is still seeding it. Fixing it would break the link.",
 }
 
+// The latest fix for a file, when it failed and the file has not changed since. Such a file is only fixed again when asked for by name.
+export const failedFix = `(select j.id from jobs j where j.path = f.path and j.status = 'failed' and j.finished_at >= f.mtime
+  and j.id = (select max(id) from jobs where path = f.path))`
+
 // Issues a fix could be started for right now.
 export const fixableNow = `i.status = 'open' and i.fixable = 1 and i.blocked is null and r.mode != 'report'
-  and not exists (select 1 from jobs j where j.path = f.path and j.status in ('queued', 'running'))`
+  and not exists (select 1 from jobs j where j.path = f.path and j.status in ('queued', 'running'))
+  and ${failedFix} is null`
 
 export function createJobs({ db, bus, scanner, options, log }: Deps) {
   // One fix at a time. The jobs table is the lasting record, so whatever is still queued there is put back here at startup.
