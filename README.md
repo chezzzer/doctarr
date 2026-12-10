@@ -140,6 +140,8 @@ The first scan starts when you finish. Nothing in a library changes until you cl
 
 On a phone the pages are in a bar at the bottom of the screen. Recycling Bin, Settings and the theme are under More.
 
+Doctarr can sit on a phone's home screen and open without the browser's bars. On an iPhone, use Share, then Add to Home Screen. Chrome on Android offers Install app only over https. Over plain http it adds a shortcut that opens in a browser tab. Nothing works offline, because every page needs the server.
+
 <p align="center">
   <img src="docs/issue.png" width="49%" alt="An issue open, with the file's audio tracks now and after the fix">
   <img src="docs/activity.png" width="49%" alt="A finished fix in Activity, with its checks and the buttons to restore the original or confirm the fix">
@@ -383,7 +385,7 @@ The server is Bun, Fastify and `bun:sqlite`, with SQL written by hand. The dashb
 
 Checked by hand on the built image: running as a non-root user, a `docker kill` in the middle of a fix followed by a restart, static files and deep links with and without `URL_BASE`, and the arm64 build starting under emulation. Connections, the untracked list, a download folder, a removal and putting it back were run against Radarr 7.0.3 and Sonarr 4.0.20 in containers, with a handful of small files. For the login: `docker exec -it doctarr doctarr password` typed at a terminal, signing in over a LAN address with curl, and signing in with a browser on localhost with and without `URL_BASE`.
 
-The dashboard was checked by hand in a browser: every screen and dialog at desktop width in the dark theme, and the main screens at phone width and in the light theme. It has no automated tests. Phone width means a narrow browser window on a computer. No real phone was used, so the bar's spacing around an iPhone's home indicator is unchecked.
+The dashboard was checked by hand in a browser: every screen and dialog at desktop width in the dark theme, and the main screens at phone width and in the light theme. It has no automated tests. Phone width means a narrow browser window on a computer. No real phone was used, so the bar's spacing around an iPhone's home indicator is unchecked, and so is adding Doctarr to a home screen. The file a phone reads for that is tested, and so are its icons.
 
 Not tested:
 
