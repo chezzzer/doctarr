@@ -32,10 +32,15 @@ export const blockedReasons = {
 export const failedFix = `(select j.id from jobs j where j.path = f.path and j.status = 'failed' and j.finished_at >= f.scanned_at
   and j.id = (select max(id) from jobs where path = f.path))`
 
-// Issues a fix could be started for right now.
-export const fixableNow = `i.status = 'open' and i.fixable = 1 and i.blocked is null and r.mode != 'report'
+const fixableWhen = (mode: string) => `i.status = 'open' and i.fixable = 1 and i.blocked is null and ${mode}
   and not exists (select 1 from jobs j where j.path = f.path and j.status in ('queued', 'running'))
   and ${failedFix} is null`
+
+// Issues a fix could be started for right now.
+export const fixableNow = fixableWhen("r.mode != 'report'")
+
+// Issues with a fix that only their root folder's report mode holds back.
+export const heldByMode = fixableWhen("r.mode = 'report'")
 
 export function createJobs({ db, bus, scanner, options, log }: Deps) {
   // One fix at a time. The jobs table is the lasting record, so whatever is still queued there is put back here at startup.

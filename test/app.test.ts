@@ -147,6 +147,19 @@ test("a root folder in report mode is never changed", async () => {
   await api(`/rootfolder/${root!.id}`, "PUT", { language: "eng" })
 })
 
+test("report mode counts its fixes as held, not as fixable", async () => {
+  const [root] = (await api<{ id: number }[]>("/rootfolder")).body
+  const before = (await api<Overview>("/overview")).body
+  await api(`/rootfolder/${root!.id}`, "PUT", { mode: "report" })
+  const held = (await api<Overview>("/overview")).body
+  await api(`/rootfolder/${root!.id}`, "PUT", { mode: "ask" })
+
+  expect(before.held).toBe(0)
+  expect(held.fixable.count).toBe(0)
+  expect(held.held).toBe(before.fixable.count)
+  expect(held.rules.find((rule) => rule.held > 0)?.fixable).toBe(0)
+})
+
 test("an ignored issue is left out of what can be fixed", async () => {
   const issue = (await issueFor("Reorder"))!
   await api(`/issue/${issue.id}`, "PUT", { status: "ignored" })

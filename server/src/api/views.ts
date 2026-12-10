@@ -1,7 +1,7 @@
 import { statfs } from "node:fs/promises"
 import { basename, dirname, relative } from "node:path"
 import { rootById, roots, setting, type Db, type JobRow, type RootRow } from "../db/index.ts"
-import { failedFix, fixableNow, type Jobs } from "../jobs/index.ts"
+import { failedFix, fixableNow, heldByMode, type Jobs } from "../jobs/index.ts"
 import type { FixPlan } from "../pipeline/plan.ts"
 import type { Probe } from "../probe/ffprobe.ts"
 import { profileById } from "../profiles/index.ts"
@@ -81,8 +81,9 @@ export function createViews({ db, scanner, jobs }: Deps) {
 
   async function overview(): Promise<Overview> {
     const perRule = db
-      .query<{ rule: string; count: number; fixable: number }, []>(
-        `select i.rule, count(*) as count, sum(case when ${fixableNow} then 1 else 0 end) as fixable
+      .query<{ rule: string; count: number; fixable: number; held: number }, []>(
+        `select i.rule, count(*) as count, sum(case when ${fixableNow} then 1 else 0 end) as fixable,
+           sum(case when ${heldByMode} then 1 else 0 end) as held
          from issues i join files f on f.id = i.file_id join root_folders r on r.id = f.root_id
          where i.status = 'open' group by i.rule`,
       )
@@ -105,9 +106,18 @@ export function createViews({ db, scanner, jobs }: Deps) {
       rootFolders: await Promise.all(roots(db).map(rootFolder)),
       rules: rules.map((rule) => {
         const found = perRule.find((row) => row.rule === rule.id)
-        return { id: rule.id, name: rule.name, description: rule.description, severity: rule.severity, count: found?.count ?? 0, fixable: found?.fixable ?? 0 }
+        return {
+          id: rule.id,
+          name: rule.name,
+          description: rule.description,
+          severity: rule.severity,
+          count: found?.count ?? 0,
+          fixable: found?.fixable ?? 0,
+          held: found?.held ?? 0,
+        }
       }),
       fixable: { count: ready.length, bytes, seconds, measured: jobs.estimate(1, "rewrite").measured },
+      held: perRule.reduce((sum, row) => sum + row.held, 0),
       recycle: { count: recycle.count, bytes: recycle.bytes ?? 0, days: setting(db, "recycleDays", 14) },
       fixed: db.query<{ n: number }, []>("select count(*) as n from jobs where status = 'done' and original != 'restored'").get()!.n,
     }

@@ -22,7 +22,7 @@ function Headline({ overview }: { overview: OverviewData }) {
   const files = folders.reduce((sum, folder) => sum + folder.files, 0)
   const withProblems = folders.reduce((sum, folder) => sum + problems(folder), 0)
   const scanning = folders.some((folder) => folder.scan)
-  const { fixable, recycle } = overview
+  const { fixable, recycle, held } = overview
   const { data: queue = [] } = useQuery(queueQuery)
 
   let title: string
@@ -42,6 +42,14 @@ function Headline({ overview }: { overview: OverviewData }) {
     action = (
       <Button size="lg" variant="outline" nativeButton={false} render={<Link to="/activity" />}>
         Open Activity
+      </Button>
+    )
+  } else if (held > 0) {
+    title = `${count(held, "file")} could be fixed`
+    note = held === 1 ? "Its folder is report only." : "Their folders are report only."
+    action = (
+      <Button size="lg" variant="outline" nativeButton={false} render={<Link to="/settings" />}>
+        Open Settings
       </Button>
     )
   } else if (withProblems > 0) {
@@ -229,10 +237,12 @@ export function Overview() {
                     <Link to={`/issues?rule=${rule.id}`} className="group flex items-center gap-3 py-2.5 focus-visible:outline-none">
                       <SeverityPip severity={rule.severity} />
                       <span className="min-w-0 flex-1 truncate group-hover:underline group-focus-visible:underline">{rule.name}</span>
-                      {rule.fixable > 0 && (
+                      {rule.fixable > 0 ? (
                         <span className="shrink-0 text-xs text-muted-foreground">
                           {rule.fixable === rule.count ? "all fixable" : `${rule.fixable.toLocaleString()} fixable`}
                         </span>
+                      ) : (
+                        rule.held > 0 && <span className="shrink-0 text-xs text-muted-foreground">report only</span>
                       )}
                       <span className="w-8 shrink-0 text-right font-medium tabular-nums">{rule.count.toLocaleString()}</span>
                     </Link>

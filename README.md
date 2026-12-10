@@ -201,6 +201,8 @@ GET    /ws?apikey=...                  live events
 GET    /ping
 ```
 
+A root folder carries a `scan` field with `done` and `total` only while it is being scanned. In the overview, `fixable` counts fixes that can start now and `held` counts fixes that a report only folder keeps from running.
+
 The conventions come from the arr apps: `/config`, `PUID` and `PGID`, root folders, a queue and a history.
 
 ## Development

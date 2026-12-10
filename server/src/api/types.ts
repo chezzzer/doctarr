@@ -39,6 +39,7 @@ export type RootFolder = {
   unreadable: number
   issues: Record<Severity, number>
   fixable: number
+  // Present only while a scan of this folder is running.
   scan?: { done: number; total: number }
   scannedAt?: number
   freeSpace?: number
@@ -47,8 +48,10 @@ export type RootFolder = {
 
 export type Overview = {
   rootFolders: RootFolder[]
-  rules: (Rule & { count: number; fixable: number; severity: Severity })[]
+  // `held` counts issues that have a fix which report mode keeps from running.
+  rules: (Rule & { count: number; fixable: number; held: number; severity: Severity })[]
   fixable: { count: number; bytes: number; seconds: number; measured: boolean }
+  held: number
   recycle: { count: number; bytes: number; days: number }
   fixed: number
 }
