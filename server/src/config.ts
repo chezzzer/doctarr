@@ -34,6 +34,8 @@ export function loadConfig(source: Record<string, string | undefined> = process.
     auth: values.AUTH,
     watch: true,
     log: true,
+    // A notification goes out once nothing new has happened for this long.
+    notifyQuietMs: 60_000,
   }
 }
 

@@ -38,6 +38,19 @@ export const connectionInput = z.object({ kind: connectionKind, ...connectionFie
 export const connectionChanges = z.object(connectionFields).partial()
 export const connectionTest = z.object({ id: z.number().int().optional(), kind: connectionKind, ...connectionFields })
 
+const notifierService = z.enum(["email", "discord", "ntfy", "webhook", "other"])
+const notifierFields = z.record(z.string().max(40), z.string().max(2000))
+const notifierEvents = z.array(z.enum(["problems", "fixed", "failed", "warnings"])).min(1, "Choose what to be told about")
+export const notifierInput = z.object({
+  name: z.string().trim().max(80).optional(),
+  service: notifierService,
+  fields: notifierFields,
+  events: notifierEvents,
+  enabled: z.boolean().optional(),
+})
+export const notifierChanges = notifierInput.partial()
+export const notifierTest = z.object({ id: z.number().int().optional(), service: notifierService.optional(), fields: notifierFields.optional() })
+
 export const removeRequest = z.object({
   items: z.array(z.object({ path: z.string().startsWith("/"), size: z.number(), changedAt: z.number() })).min(1, "Choose what to remove").max(5000),
 })

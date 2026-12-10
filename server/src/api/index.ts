@@ -9,6 +9,7 @@ import type { Connections } from "../connections/index.ts"
 import { rootById, roots, setSetting, setting, type Db } from "../db/index.ts"
 import type { Bus } from "../events/index.ts"
 import { Refused, type Jobs } from "../jobs/index.ts"
+import { NotifyError, type Notifications } from "../notify/index.ts"
 import { profiles } from "../profiles/index.ts"
 import { rules } from "../rules/index.ts"
 import type { Scanner } from "../scanner/index.ts"
@@ -25,6 +26,9 @@ import {
   idParams,
   issueChanges,
   limitQuery,
+  notifierChanges,
+  notifierInput,
+  notifierTest,
   removeRequest,
   rootFolderChanges,
   rootFolderInput,
@@ -42,6 +46,7 @@ type Deps = {
   connections: Connections
   untracked: UntrackedFinder
   bin: Bin
+  notifications: Notifications
   status: Status
   auth: Auth
   apiKey: string
@@ -55,10 +60,10 @@ const isDir = (path: string) => stat(path).then((info) => info.isDirectory(), ()
 const within = (child: string, parent: string) => child === parent || child.startsWith(parent === sep ? sep : parent + sep)
 const title = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, views, connections, untracked, bin, status, auth, apiKey, configDir }: Deps) {
+export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, views, connections, untracked, bin, notifications, status, auth, apiKey, configDir }: Deps) {
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof Refused) return reply.code(409).send({ message: error.message })
-    if (error instanceof Invalid || error instanceof BadCredentials || error instanceof ConnectionError) {
+    if (error instanceof Invalid || error instanceof BadCredentials || error instanceof ConnectionError || error instanceof NotifyError) {
       return reply.code(400).send({ message: error.message })
     }
     if (error instanceof ZodError) return reply.code(400).send({ message: error.issues[0]?.message ?? "That request is not valid" })
@@ -216,6 +221,29 @@ export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, view
     connections.remove(id(request))
     untracked.forget()
     bus.emit("connection.changed", { id: id(request) })
+    return reply.code(204).send()
+  })
+
+  // Where word of new problems and finished fixes is sent. Passwords and tokens are saved and never sent back.
+  app.get("/notifier", () => notifications.list())
+  // Sends one test message, to a saved notifier or to details not saved yet.
+  app.post("/notifier/test", async (request) => {
+    await notifications.test(notifierTest.parse(request.body))
+    return { sent: true }
+  })
+  app.post("/notifier", (request, reply) => {
+    const saved = notifications.add(notifierInput.parse(request.body))
+    bus.emit("notifier.changed", { id: saved.id })
+    return reply.code(201).send(saved)
+  })
+  app.put("/notifier/:id", (request) => {
+    const saved = notifications.change(id(request), notifierChanges.parse(request.body))
+    bus.emit("notifier.changed", { id: saved.id })
+    return saved
+  })
+  app.delete("/notifier/:id", (request, reply) => {
+    notifications.remove(id(request))
+    bus.emit("notifier.changed", { id: id(request) })
     return reply.code(204).send()
   })
 

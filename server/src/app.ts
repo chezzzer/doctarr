@@ -17,6 +17,7 @@ import { openDb, setSetting, setting } from "./db/index.ts"
 import { createBus } from "./events/index.ts"
 import { run } from "./exec.ts"
 import { createJobs, type Jobs } from "./jobs/index.ts"
+import { createNotifications } from "./notify/index.ts"
 import { createScanner } from "./scanner/index.ts"
 import { createUntracked } from "./untracked/index.ts"
 import { registerWs } from "./ws/index.ts"
@@ -64,6 +65,7 @@ export async function createApp(config: Config) {
   const connections = createConnections({ db })
   const untracked = createUntracked({ db, connections })
   const bin = createBin({ db, bus, jobs, untracked, log: app.log })
+  const notifications = createNotifications({ db, bus, scanner, log: app.log, quietMs: config.notifyQuietMs })
 
   const status: Status = {
     version: config.version,
@@ -132,7 +134,7 @@ export async function createApp(config: Config) {
           api.addHook("onRequest", async (request, reply) => {
             if (!(await allowed(request))) return reply.code(401).send({ message: "Unauthorized" })
           })
-          registerApi(api, { db, bus, scanner, jobs, views, connections, untracked, bin, status, auth, apiKey, configDir: config.configDir })
+          registerApi(api, { db, bus, scanner, jobs, views, connections, untracked, bin, notifications, status, auth, apiKey, configDir: config.configDir })
         },
         { prefix: "/api/v1" },
       )
@@ -168,6 +170,7 @@ export async function createApp(config: Config) {
     auth,
     scanner,
     jobs,
+    notifications,
     apiKey,
     async start() {
       await jobs.recover()
@@ -189,6 +192,7 @@ export async function createApp(config: Config) {
     },
     async stop() {
       nightly?.stop()
+      await notifications.stop()
       await jobs.stop()
       await scanner.stop()
       await app.close()

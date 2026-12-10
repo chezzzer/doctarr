@@ -126,9 +126,24 @@ create table removals (
 create index removals_status on removals (status);
 `
 
+// Where to send word of what happened. `fields` holds what was entered, passwords included.
+const notifiers = `
+create table notifiers (
+  id integer primary key,
+  name text not null,
+  service text not null,
+  fields text not null,
+  events text not null,
+  enabled integer not null default 1,
+  last_at integer,
+  last_error text,
+  created_at integer not null
+);
+`
+
 // Every change to the schema goes on the end of this list and is never edited afterwards.
 // A database runs each step once, in order, and keeps count of them in its user_version.
-const migrations = [first, connections, removals]
+const migrations = [first, connections, removals, notifiers]
 
 function migrate(db: Database) {
   const done = db.query<{ user_version: number }, []>("pragma user_version").get()!.user_version

@@ -254,6 +254,27 @@ export type JobDetail = Job & {
 export type FixRequest = { ids?: number[]; all?: boolean }
 export type FixResponse = { queued: number[]; skipped: { id: number; reason: string }[] }
 
+export type NotifyEvent = "problems" | "fixed" | "failed" | "warnings"
+export type NotifierService = "email" | "discord" | "ntfy" | "webhook" | "other"
+
+export type Notifier = {
+  id: number
+  name: string
+  service: NotifierService
+  enabled: boolean
+  events: NotifyEvent[]
+  // What was entered, without the secret parts.
+  fields: Record<string, string>
+  // The secret parts that are saved, by name. Their values are never sent back.
+  secrets: string[]
+  // When a message was last tried, and what went wrong if it didn't go.
+  lastAt?: number
+  lastError?: string
+}
+// A secret left empty keeps the saved one.
+export type NotifierInput = { name?: string; service: NotifierService; fields: Record<string, string>; events: NotifyEvent[]; enabled?: boolean }
+export type NotifierTest = { id?: number; service?: NotifierService; fields?: Record<string, string> }
+
 export type Events = {
   hello: { version: string }
   activity: Activity
@@ -268,6 +289,7 @@ export type Events = {
   "rootfolder.changed": { id: number }
   "connection.changed": { id: number }
   "bin.changed": Record<string, never>
+  "notifier.changed": { id: number }
 }
 
 export type ServerEvent = { [K in keyof Events]: { type: K; data: Events[K] } }[keyof Events]
