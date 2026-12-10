@@ -1,6 +1,6 @@
 // The shapes the API and the WebSocket send. The web app imports these, so this file imports nothing.
 
-export type Mode = "report" | "ask"
+export type Mode = "report" | "ask" | "auto"
 export type Kind = "movies" | "tv"
 export type Severity = "error" | "warning" | "info"
 
@@ -164,7 +164,7 @@ export type Overview = {
 export type Activity = {
   id: number
   at: number
-  kind: "scan" | "fixed" | "failed" | "restored" | "confirmed" | "folder" | "warning" | "removed"
+  kind: "scan" | "fixed" | "failed" | "restored" | "confirmed" | "folder" | "warning" | "removed" | "automatic"
   message: string
   rootFolderId?: number
   jobId?: number
@@ -235,6 +235,8 @@ export type Job = {
   eta?: number
   size: number
   error?: string
+  // Set when the fix came from a folder that fixes automatically: one of the first that waited for an OK, or one started unasked.
+  origin?: "trial" | "auto"
   // What became of the file as it was before the fix.
   original?: "kept" | "restored" | "confirmed" | "expired"
   expiresAt?: number
@@ -253,6 +255,23 @@ export type JobDetail = Job & {
 
 export type FixRequest = { ids?: number[]; all?: boolean }
 export type FixResponse = { queued: number[]; skipped: { id: number; reason: string }[] }
+
+// How one rule stands in the folders that fix automatically.
+export type AutomaticRule = {
+  rule: string
+  name: string
+  // On trial until enough of its fixes have had an OK and finished. Paused when something went wrong.
+  state: "trial" | "trusted" | "paused"
+  passed: number
+  running: number
+  // The fixes next in line, which start only with an OK.
+  waiting: { issueId: number; rootFolderId: number; name: string; folder: string; size: number; kind: "rewrite" | "flags"; summary: string }[]
+  // Everything this rule could fix in the automatic folders right now.
+  remaining: number
+  reason?: string
+  trustedAt?: number
+}
+export type Automatic = { on: boolean; needed: number; rules: AutomaticRule[]; shortOfSpace: string[] }
 
 export type NotifyEvent = "problems" | "fixed" | "failed" | "warnings"
 export type NotifierService = "email" | "discord" | "ntfy" | "webhook" | "other"
@@ -281,7 +300,7 @@ export type Events = {
   "scan.progress": { rootFolderId: number; scanning: boolean; done: number; total: number }
   "issue.created": { id: number; rootFolderId: number; rule: string; path: string }
   "issue.changed": { id: number; rootFolderId: number }
-  "job.updated": { id: number; status: JobState; name: string; original?: Job["original"] }
+  "job.updated": { id: number; status: JobState; name: string; original?: Job["original"]; origin?: Job["origin"] }
   "job.progress": { id: number; phase: NonNullable<Job["phase"]>; progress: number; bytesPerSecond?: number; eta?: number }
   "job.verified": { id: number }
   "job.swapped": { id: number }
@@ -290,6 +309,7 @@ export type Events = {
   "connection.changed": { id: number }
   "bin.changed": Record<string, never>
   "notifier.changed": { id: number }
+  "automatic.changed": Record<string, never>
 }
 
 export type ServerEvent = { [K in keyof Events]: { type: K; data: Events[K] } }[keyof Events]

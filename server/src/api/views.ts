@@ -191,6 +191,7 @@ export function createViews({ db, scanner, jobs }: Deps) {
       ...jobs.live(row.id),
       size: row.size ?? 0,
       error: row.error ?? undefined,
+      origin: (row.origin as Job["origin"]) ?? undefined,
       original: (row.original as Job["original"]) ?? undefined,
       expiresAt: kept ? row.finished_at! + setting(db, "recycleDays", 14) * day : undefined,
       createdAt: row.created_at,

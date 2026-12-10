@@ -141,9 +141,16 @@ create table notifiers (
 );
 `
 
+// Who started a fix: null when someone asked for it, 'trial' or 'auto' when it came from a folder that fixes automatically.
+// A file remembers which rules have been fixed on it as it now is, so one that still has the problem isn't fixed in a loop.
+const automatic = `
+alter table jobs add column origin text;
+alter table files add column fixed text;
+`
+
 // Every change to the schema goes on the end of this list and is never edited afterwards.
 // A database runs each step once, in order, and keeps count of them in its user_version.
-const migrations = [first, connections, removals, notifiers]
+const migrations = [first, connections, removals, notifiers, automatic]
 
 function migrate(db: Database) {
   const done = db.query<{ user_version: number }, []>("pragma user_version").get()!.user_version
@@ -191,6 +198,7 @@ export type FileRow = {
   nlink: number
   probe: string | null
   probe_error: string | null
+  fixed: string | null
 }
 
 export type JobRow = {
@@ -216,6 +224,7 @@ export type JobRow = {
   recycle_path: string | null
   original: string | null
   size: number | null
+  origin: string | null
   created_at: number
   started_at: number | null
   finished_at: number | null

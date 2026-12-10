@@ -11,7 +11,7 @@ const rootFields = {
   name: z.string().trim().max(60).optional(),
   kind: z.enum(["movies", "tv"], "Kind must be movies or tv"),
   profile: z.string().refine((id) => profiles.some((profile) => profile.id === id), "Unknown device profile"),
-  mode: z.enum(["report", "ask"], "Mode must be report or ask"),
+  mode: z.enum(["report", "ask", "auto"], "Mode must be report, ask or auto"),
   language,
 }
 
@@ -50,6 +50,9 @@ export const notifierInput = z.object({
 })
 export const notifierChanges = notifierInput.partial()
 export const notifierTest = z.object({ id: z.number().int().optional(), service: notifierService.optional(), fields: notifierFields.optional() })
+
+export const ruleParams = z.object({ rule: z.string().max(80) })
+export const approveRequest = z.object({ ids: z.array(z.number().int()).max(50).optional() })
 
 export const removeRequest = z.object({
   items: z.array(z.object({ path: z.string().startsWith("/"), size: z.number(), changedAt: z.number() })).min(1, "Choose what to remove").max(5000),

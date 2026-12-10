@@ -95,11 +95,12 @@ export function createScanner({ db, bus, settleMs, busy, log }: Deps) {
     for (const { id } of gone) bus.emit("issue.changed", { id, rootFolderId: file.root_id })
   }
 
-  function save(root: RootRow, path: string, info: { size: number; mtimeMs: number; nlink: number }, probed?: Probe, error?: string) {
+  // A file that changed by itself is a new file, so what was fixed on the old one is forgotten. `ours` keeps it, for a file a fix just wrote.
+  function save(root: RootRow, path: string, info: { size: number; mtimeMs: number; nlink: number }, probed?: Probe, error?: string, ours = false) {
     db.run(
       `insert into files (root_id, path, size, mtime, nlink, probe, probe_error, scanned_at) values (?, ?, ?, ?, ?, ?, ?, ?)
        on conflict (path) do update set root_id = excluded.root_id, size = excluded.size, mtime = excluded.mtime, nlink = excluded.nlink,
-         probe = excluded.probe, probe_error = excluded.probe_error, scanned_at = excluded.scanned_at`,
+         probe = excluded.probe, probe_error = excluded.probe_error, scanned_at = excluded.scanned_at${ours ? "" : ", fixed = null"}`,
       [root.id, path, info.size, Math.round(info.mtimeMs), info.nlink, probed ? JSON.stringify(probed) : null, error ?? null, Date.now()],
     )
     sync(root, fileAt(path)!)
@@ -263,7 +264,7 @@ export function createScanner({ db, bus, settleMs, busy, log }: Deps) {
     async adopt(path: string, probed: Probe) {
       const root = rootOf(path)
       const info = await stat(path).catch(() => undefined)
-      if (root && info) save(root, path, info, probed)
+      if (root && info) save(root, path, info, probed, undefined, true)
     },
 
     // Runs the rules again over what is already known, after a profile, language or setting changed.

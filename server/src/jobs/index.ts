@@ -70,7 +70,8 @@ export function createJobs({ db, bus, scanner, options, log }: Deps) {
     return { seconds: Math.max(2, Math.ceil(size / bytesPerSecond)), measured }
   }
 
-  function fix(issueId: number) {
+  // `origin` says who started it: nobody's name for a fix someone asked for, 'trial' or 'auto' for one from an automatic folder.
+  function fix(issueId: number, origin?: "trial" | "auto") {
     const issue = db
       .query<{ rule: string; title: string; data: string; fixable: number; blocked: keyof typeof blockedReasons | null; status: string; file_id: number; path: string; size: number; root_id: number }, [number]>(
         "select i.*, f.path, f.size, f.root_id from issues i join files f on f.id = i.file_id where i.id = ?",
@@ -85,9 +86,9 @@ export function createJobs({ db, bus, scanner, options, log }: Deps) {
 
     const proposal = JSON.parse(issue.data) as { plan: FixPlan; summary: string }
     const { lastInsertRowid } = db.run(
-      `insert into jobs (root_id, file_id, issue_id, path, rule, title, summary, kind, plan, status, size, created_at)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
-      [root.id, issue.file_id, issueId, issue.path, issue.rule, issue.title, proposal.summary, proposal.plan.kind, JSON.stringify(proposal.plan), issue.size, Date.now()],
+      `insert into jobs (root_id, file_id, issue_id, path, rule, title, summary, kind, plan, status, size, origin, created_at)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?)`,
+      [root.id, issue.file_id, issueId, issue.path, issue.rule, issue.title, proposal.summary, proposal.plan.kind, JSON.stringify(proposal.plan), issue.size, origin ?? null, Date.now()],
     )
     const id = Number(lastInsertRowid)
     bus.emit("job.updated", { id, status: "queued", name: basename(issue.path) })
@@ -193,14 +194,18 @@ export function createJobs({ db, bus, scanner, options, log }: Deps) {
     current = undefined
 
     const refs = { jobId: job.id, rootFolderId: job.root_id ?? undefined }
-    if (result.ok && result.after) await scanner.adopt(job.path, result.after).catch((error) => log.error(error))
-    else if (!stopped) scanner.refresh(job.path)
+    if (result.ok && result.after) {
+      await scanner.adopt(job.path, result.after).catch((error) => log.error(error))
+      // The file remembers that this rule was fixed on it. If the rule still finds the problem, nothing fixes it again unasked.
+      const known = db.query<{ fixed: string | null }, [string]>("select fixed from files where path = ?").get(job.path)
+      if (known) db.run("update files set fixed = ? where path = ?", [JSON.stringify([...new Set([...(JSON.parse(known.fixed ?? "[]") as string[]), job.rule])]), job.path])
+    } else if (!stopped) scanner.refresh(job.path)
     if (status === "done") bus.record("fixed", `Fixed ${basename(job.path)}`, refs)
     if (status === "failed") {
       bus.emit("job.failed", { id: job.id, error: result.error ?? "Unknown error" })
       bus.record("failed", `Couldn't fix ${basename(job.path)}. ${result.error}`, refs)
     }
-    bus.emit("job.updated", { id: job.id, status, name: basename(job.path), original: result.ok ? "kept" : undefined })
+    bus.emit("job.updated", { id: job.id, status, name: basename(job.path), original: result.ok ? "kept" : undefined, origin: (job.origin as Job["origin"]) ?? undefined })
     if (job.issue_id && job.root_id) bus.emit("issue.changed", { id: job.issue_id, rootFolderId: job.root_id })
   }
 

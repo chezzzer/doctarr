@@ -3,6 +3,7 @@ import { basename, dirname, join, resolve, sep } from "node:path"
 import type { FastifyInstance } from "fastify"
 import { z, ZodError } from "zod"
 import { BadCredentials, type Auth } from "../auth/index.ts"
+import type { AutomaticFixes } from "../automatic/index.ts"
 import type { Bin } from "../bin/index.ts"
 import { ConnectionError } from "../connections/arr.ts"
 import type { Connections } from "../connections/index.ts"
@@ -16,6 +17,7 @@ import type { Scanner } from "../scanner/index.ts"
 import type { UntrackedFinder } from "../untracked/index.ts"
 import {
   againQuery,
+  approveRequest,
   binRequest,
   browseQuery,
   command,
@@ -32,6 +34,7 @@ import {
   removeRequest,
   rootFolderChanges,
   rootFolderInput,
+  ruleParams,
   settingsChanges,
 } from "./schemas.ts"
 import type { Directory, Settings, Status } from "./types.ts"
@@ -46,6 +49,7 @@ type Deps = {
   connections: Connections
   untracked: UntrackedFinder
   bin: Bin
+  automatic: AutomaticFixes
   notifications: Notifications
   status: Status
   auth: Auth
@@ -60,7 +64,7 @@ const isDir = (path: string) => stat(path).then((info) => info.isDirectory(), ()
 const within = (child: string, parent: string) => child === parent || child.startsWith(parent === sep ? sep : parent + sep)
 const title = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, views, connections, untracked, bin, notifications, status, auth, apiKey, configDir }: Deps) {
+export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, views, connections, untracked, bin, automatic, notifications, status, auth, apiKey, configDir }: Deps) {
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof Refused) return reply.code(409).send({ message: error.message })
     if (error instanceof Invalid || error instanceof BadCredentials || error instanceof ConnectionError || error instanceof NotifyError) {
@@ -221,6 +225,19 @@ export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, view
     connections.remove(id(request))
     untracked.forget()
     bus.emit("connection.changed", { id: id(request) })
+    return reply.code(204).send()
+  })
+
+  // How each rule stands in the folders that fix automatically, and the fixes that wait for an OK.
+  app.get("/automatic", () => automatic.status())
+  const rule = (request: { params: unknown }) => ruleParams.parse(request.params).rule
+  app.post("/automatic/:rule/approve", (request) => automatic.approve(rule(request), approveRequest.parse(request.body ?? {}).ids))
+  app.post("/automatic/:rule/resume", (request, reply) => {
+    automatic.resume(rule(request))
+    return reply.code(204).send()
+  })
+  app.post("/automatic/:rule/reset", (request, reply) => {
+    automatic.reset(rule(request))
     return reply.code(204).send()
   })
 
