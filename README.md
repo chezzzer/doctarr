@@ -136,7 +136,7 @@ The first scan starts when you finish. Nothing in a library changes until you cl
 - **Untracked** lists what is in your library that Radarr and Sonarr don't track, and moves what you tick to the Recycling Bin. See [Untracked files](#untracked-files).
 - **Activity** is the queue and the history. Each fix lists the checks it passed, with buttons to restore the original or confirm the fix.
 - **Recycling Bin** lists everything waiting to be deleted: the originals that fixes replaced and whatever you removed as untracked. Put a thing back, or delete it now.
-- **Settings** holds the root folders, the connections to Radarr and Sonarr, how long originals are kept, and whether hardlinked files may be fixed.
+- **Settings** holds the root folders, the connections to Radarr and Sonarr, where notifications go, how long originals are kept, and whether hardlinked files may be fixed.
 
 <p align="center">
   <img src="docs/issue.png" width="49%" alt="An issue open, with the file's audio tracks now and after the fix">
@@ -224,6 +224,39 @@ A download that is still in Radarr's or Sonarr's queue, or changed in the last 7
 
 Built against Radarr 7.0 and Sonarr 4.0.
 
+## Notifications
+
+Doctarr can tell you when a scan finds new problems, when fixes finish, when one fails, and when something needs a look, such as a library that suddenly reads as empty. Add one under Settings, Notifications, and choose which of those four it is told about.
+
+| Send to | What you enter |
+| --- | --- |
+| Email | Your mail server, port, sign-in and the addresses it goes to. |
+| Discord | A channel's webhook address. |
+| ntfy | A server and a topic, with an access token for a protected topic. |
+| Webhook | Any address. It gets a POST with JSON: `{ "title": "...", "message": "..." }`. |
+| Other | A [Shoutrrr](https://shoutrrr.nickfedor.com/services/overview/) address, for Gotify, Telegram, Slack, Pushover, Matrix, Teams and the rest. |
+
+A scan or a run of fixes is one message. Doctarr waits until nothing new has happened for a minute and the queue is empty, then sends what happened since the last message, with the first ten files of each kind named. A long run is cut off after 30 minutes, and what follows goes in the next message.
+
+```
+Doctarr: 2 files fixed, 3 new problems
+
+Fixed
+  Low Tide (2013).mkv
+  Night Ferry (2011).mkv
+Each original is kept for 14 days.
+
+New problems
+In Movies
+  Copper Sky (2010).mkv: Samsung TVs can't play this file's first audio track
+  Field Notes (2007).mkv: Samsung TVs can't play this file's first audio track
+  Glass Orchard (2021).mkv: No audio track in your language
+```
+
+Send a test from the dialog before you save, or from the row afterwards. A message that fails shows its error on the row. Passwords, tokens and webhook addresses are saved in `/config` and never sent back to the browser, and an edit that leaves one empty keeps the saved one.
+
+The sending is done by [Shoutrrr](https://github.com/nicholas-fedor/shoutrrr), which is in the image.
+
 ## Configuration
 
 | Variable | Default | What it does |
@@ -280,6 +313,8 @@ POST   /api/v1/connection/test         { "kind": "radarr", "url": "http://radarr
 GET    /api/v1/untracked               ?again=true asks the apps afresh
 POST   /api/v1/untracked/remove        { "items": [{ "path", "size", "changedAt" }] } as listed
 GET    /api/v1/recyclebin              POST /restore, POST /delete with { "items": [{ "from", "id" }] }
+GET    /api/v1/notifier                POST, PUT /:id, DELETE /:id
+POST   /api/v1/notifier/test           { "id": 1 } or { "service": "webhook", "fields": { "url": "..." } }
 GET    /api/v1/config                  PUT
 GET    /api/v1/account                 PUT { "email": "you@example.com" }
 GET    /ws?apikey=...                  live events
@@ -322,6 +357,7 @@ The server is Bun, Fastify and `bun:sqlite`, with SQL written by hand. The dashb
 - The untracked list: a folder that isn't proven to be the app's lists nothing. Tracked files, hardlinks to them, subtitles, extras, new files and queued downloads are left out. A folder the app doesn't call unmapped is held back, a file tracked by either of two apps is tracked, and one silent app empties the list.
 - Download folders: each download is one item, and a category folder is opened. One hardlinked elsewhere is marked linked, one the size of a tracked file is marked imported, and a queued one is left out, along with any folder that holds it. With no connection, a missing folder, or a folder inside a library, nothing is listed. A removed download goes to the download folder's own bin.
 - Removing untracked things: a folder is renamed into its library's bin and comes back whole. A tracked film, a path outside every library, an item that changed and one an app picked up in the meantime are all left alone. Nothing moves while an app is silent. A thing isn't put back over something else, and is put back even when its folder has gone. A fix's original is put back from the same page. Deleting is for good, old removals are cleared, and a move cut short by a crash is settled at the next start.
+- Notifications: a webhook, an ntfy topic and an email are sent with the real Shoutrrr program, to a local web server and a local mail server that keep what they are given. Thirteen problems, a fix and a failure become one message, each notifier gets only what it asked for, and a message waits while a scan is running. Passwords and addresses are never sent back, and an error doesn't repeat them.
 
 Checked by hand on the built image: running as a non-root user, a `docker kill` in the middle of a fix followed by a restart, static files and deep links with and without `URL_BASE`, and the arm64 build starting under emulation. Connections, the untracked list, a download folder, a removal and putting it back were run against Radarr 7.0.3 and Sonarr 4.0.20 in containers, with a handful of small files. For the login: `docker exec -it doctarr doctarr password` typed at a terminal, signing in over a LAN address with curl, and signing in with a browser on localhost with and without `URL_BASE`.
 
@@ -333,6 +369,7 @@ Not tested:
 - Real Dolby Vision and HDR10+ files. The check that their data is unchanged exists, but no test file carries any.
 - A real Samsung TV. The profile comes from Samsung's published format support and one household's experience.
 - The Recycling Bin clearing a fix's original once its time is up. The code is there, with no test. Clearing removed files is tested.
+- Notifications to the real services. Discord, a mail provider such as Gmail, ntfy.sh, Gotify, Telegram and the rest were not sent to. Only the address each one is given was checked. Mail over TLS wasn't tried either, since the test mail server speaks plain SMTP.
 - Libraries on NFS or SMB.
 - The untracked list and removals on a real library. They have only seen a few files in a test Radarr and Sonarr. A made-up library of 300 shows and 1,500 films listed in under a second on a local disk, but it has never seen thousands of real titles, a Radarr or Sonarr on Windows, or a library on a merged or network disk.
 - The login behind a real reverse proxy, and in a browser at a LAN address. Both were only tried with hand-made requests.
