@@ -1,5 +1,6 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type {
+  Account,
   Activity,
   Directory,
   FixRequest,
@@ -17,8 +18,10 @@ import type {
   Status,
 } from "@server/api/types.ts"
 import { toast } from "sonner"
-import { api } from "@/lib/api"
+import { api, initialize } from "@/lib/api"
 
+export const initQuery = queryOptions({ queryKey: ["init"], queryFn: initialize, staleTime: Infinity })
+export const accountQuery = queryOptions({ queryKey: ["account"], queryFn: () => api<Account>("/account") })
 export const overviewQuery = queryOptions({ queryKey: ["overview"], queryFn: () => api<Overview>("/overview") })
 export const rootFoldersQuery = queryOptions({ queryKey: ["rootfolders"], queryFn: () => api<RootFolder[]>("/rootfolder") })
 export const issuesQuery = queryOptions({ queryKey: ["issues"], queryFn: () => api<Issue[]>("/issue") })
@@ -107,6 +110,18 @@ export function useSaveSettings() {
   return useMutation({
     mutationFn: (changes: Partial<Settings>) => api<Settings>("/config", "PUT", changes),
     onSuccess: (settings) => client.setQueryData(settingsQuery.queryKey, settings),
+    onError: failed,
+  })
+}
+
+export function useSaveEmail() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (email: string) => api<Account>("/account", "PUT", { email }),
+    onSuccess(account) {
+      client.setQueryData(accountQuery.queryKey, account)
+      toast.success("Email changed")
+    },
     onError: failed,
   })
 }

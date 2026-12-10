@@ -1,7 +1,8 @@
 import { readdir, stat } from "node:fs/promises"
 import { basename, dirname, join, resolve, sep } from "node:path"
 import type { FastifyInstance } from "fastify"
-import { ZodError } from "zod"
+import { z, ZodError } from "zod"
+import { BadCredentials, type Auth } from "../auth/index.ts"
 import { rootById, roots, setSetting, setting, type Db } from "../db/index.ts"
 import type { Bus } from "../events/index.ts"
 import { Refused, type Jobs } from "../jobs/index.ts"
@@ -12,7 +13,7 @@ import { browseQuery, command, fixRequest, idParams, issueChanges, limitQuery, r
 import type { Directory, Settings, Status } from "./types.ts"
 import type { Views } from "./views.ts"
 
-type Deps = { db: Db; bus: Bus; scanner: Scanner; jobs: Jobs; views: Views; status: Status; configDir: string }
+type Deps = { db: Db; bus: Bus; scanner: Scanner; jobs: Jobs; views: Views; status: Status; auth: Auth; apiKey: string; configDir: string }
 
 class Invalid extends Error {}
 
@@ -21,10 +22,10 @@ const isDir = (path: string) => stat(path).then((info) => info.isDirectory(), ()
 const within = (child: string, parent: string) => child === parent || child.startsWith(parent === sep ? sep : parent + sep)
 const title = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, views, status, configDir }: Deps) {
+export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, views, status, auth, apiKey, configDir }: Deps) {
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof Refused) return reply.code(409).send({ message: error.message })
-    if (error instanceof Invalid) return reply.code(400).send({ message: error.message })
+    if (error instanceof Invalid || error instanceof BadCredentials) return reply.code(400).send({ message: error.message })
     if (error instanceof ZodError) return reply.code(400).send({ message: error.issues[0]?.message ?? "That request is not valid" })
     const known = error as { statusCode?: number; message: string }
     if (known.statusCode && known.statusCode < 500) return reply.code(known.statusCode).send({ message: known.message })
@@ -36,6 +37,11 @@ export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, view
   const settings = (): Settings => ({ recycleDays: setting(db, "recycleDays", 14), allowHardlinks: setting(db, "allowHardlinks", false) })
 
   app.get("/system/status", () => status)
+  app.get("/system/apikey", () => ({ apiKey }))
+
+  app.get("/account", async (_request, reply) => (await auth.account()) ?? reply.code(404).send({ message: "No password has been set yet" }))
+  app.put("/account", (request) => auth.setEmail(z.object({ email: z.string() }).parse(request.body).email))
+
   app.get("/profile", () => profiles.map(({ id, name, summary }) => ({ id, name, summary })))
   app.get("/rule", () => rules.map(({ id, name, description }) => ({ id, name, description })))
 

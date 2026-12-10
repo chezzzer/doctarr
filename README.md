@@ -63,7 +63,11 @@ services:
 docker compose up -d
 ```
 
-Then open `http://<host>:3628`.
+Then set a password, and open `http://<host>:3628`:
+
+```sh
+docker exec -it doctarr doctarr password
+```
 
 ### Docker
 
@@ -87,9 +91,31 @@ App Store, Custom Install, Import, then paste [docker-compose.yml](docker-compos
 
 - **Mount media read-write.** Doctarr only reads until you ask it to fix a file, but a fix has to write.
 - **Use the `PUID` and `PGID` that own your media**, the same ones Sonarr and Radarr run as.
-- **Keep it off the internet.** There is no login yet. See [Good to know](#good-to-know).
+- **Keep it off the open internet.** There is a login, but it is new. See [Signing in](#signing-in).
 
 Image tags: `0.1.0` is this release, `0.1` follows its patch releases, `latest` is the newest release, and `main` is the newest commit.
+
+## Signing in
+
+The dashboard has one account. It is made on the machine Doctarr runs on, never from the browser:
+
+```sh
+docker exec -it doctarr doctarr password
+```
+
+The command asks for your email and a password. Run it again if you forget the password. It sets a new one and signs every browser out.
+
+| Option | What it does |
+| --- | --- |
+| `--generate` | Makes a random password and prints it |
+| `--stdin` | Reads the password from standard input, for scripts. Use `docker exec -i` |
+| `--email <address>` | Sets the account's email without asking |
+
+The email and the password can also be changed under Settings, Account. A session lasts 30 days. After ten sign-in attempts in a minute from one address, that address waits out the minute.
+
+Behind a reverse proxy, pass the `Host` header through. In plain nginx that is `proxy_set_header Host $host;`. Doctarr compares it with the page a request came from, and turns away requests from any other site. If the proxy serves https, have it send `X-Forwarded-Proto` so the cookie is marked Secure.
+
+If your proxy already asks for a password, set `AUTH=none` and Doctarr won't ask for one.
 
 ## First run
 
@@ -156,6 +182,7 @@ Other safeguards:
 | `TZ` | `Etc/UTC` | Time zone. The nightly check runs at 03:00 |
 | `PORT` | `3628` | Port inside the container |
 | `URL_BASE` | empty | Path prefix behind a reverse proxy, such as `/doctarr` |
+| `AUTH` | `login` | `none` turns the login off. Only for use behind a proxy that asks for a password itself |
 | `SETTLE_SECONDS` | `300` | How long a file must go unchanged before it is checked. A day at most |
 | `FFMPEG_THREADS` | `2` | Threads ffmpeg may use |
 | `FFMPEG_MEMORY_MB` | `1024` | Memory at which a running ffmpeg is stopped |
@@ -176,7 +203,7 @@ On NFS or SMB shares the kernel may not report file changes. Set `CHOKIDAR_USEPO
 
 ## Good to know
 
-- **There is no login yet.** Anyone who can open the page can use it, and the page reads the API key from `/initialize.json`. Keep it on your LAN, or behind a proxy that asks for a password.
+- **Keep it on your LAN.** The login is new and has had no outside review. Don't put Doctarr on the open internet without a proxy you trust in front of it.
 - After a fix, Plex and Jellyfin see a changed file and analyse it again. A track added at the front also shifts stream numbers, so an audio choice a user saved for that file can reset.
 - Symlinks are not followed.
 - Filters on the Issues page live in the URL, so a filtered view can be bookmarked.
@@ -184,7 +211,7 @@ On NFS or SMB shares the kernel may not report file changes. Set `CHOKIDAR_USEPO
 
 ## API
 
-Everything the dashboard does goes through the API. Send the key in an `X-Api-Key` header or an `apikey` query parameter. The key is under Settings, About.
+Everything the dashboard does goes through the API. A script sends the key in an `X-Api-Key` header or an `apikey` query parameter. The key is under Settings, About. A signed-in browser is let in by its session cookie instead, and only from the dashboard's own pages.
 
 ```
 GET    /api/v1/system/status
@@ -197,6 +224,7 @@ GET    /api/v1/history
 GET    /api/v1/job/:id                 DELETE /:id, POST /:id/restore, POST /:id/confirm
 POST   /api/v1/command                 { "name": "RescanFolders" }
 GET    /api/v1/config                  PUT
+GET    /api/v1/account                 PUT { "email": "you@example.com" }
 GET    /ws?apikey=...                  live events
 GET    /ping
 ```
@@ -219,7 +247,7 @@ bun run typecheck
 
 `docker compose -f compose.dev.yml run --rm app bun test/seed.ts` builds a small demo library in the dev container's `/media`, with one file for each case the dashboard handles. The screenshots above come from it.
 
-The server is Bun, Fastify and `bun:sqlite`, with SQL written by hand. The dashboard is React, Vite, Tailwind and shadcn/ui. The generic parts come from libraries: p-queue for the job queue, chokidar for watching, croner for the nightly check, mitt for the event bus, zod for validation, TanStack Query and Table, React Router, partysocket.
+The server is Bun, Fastify and `bun:sqlite`, with SQL written by hand. The dashboard is React, Vite, Tailwind and shadcn/ui. The generic parts come from libraries: Better Auth for the login, p-queue for the job queue, chokidar for watching, croner for the nightly check, mitt for the event bus, zod for validation, TanStack Query and Table, React Router, partysocket.
 
 ## What is tested
 
@@ -231,8 +259,9 @@ The server is Bun, Fastify and `bun:sqlite`, with SQL written by hand. The dashb
 - A crash after the build, between recycling the original and renaming the new file, and right after the swap, each followed by the repair at the next start.
 - ffmpeg being stopped at its memory limit and on cancel.
 - The API, the queue and the WebSocket end to end, report mode, ignoring an issue, the watcher, and serving the dashboard under a URL base.
+- The login: signing in over plain http on a LAN address, behind an https proxy and under a URL base. An account can't be made from the browser. The password command makes the account and resets it, and a reset signs every browser out. Requests from another site are turned away, with the login on or off. Repeated wrong passwords are held off. An install from before the login keeps its API key.
 
-Checked by hand on the built image: running as a non-root user, a `docker kill` in the middle of a fix followed by a restart, static files and deep links with and without `URL_BASE`, and the arm64 build starting under emulation.
+Checked by hand on the built image: running as a non-root user, a `docker kill` in the middle of a fix followed by a restart, static files and deep links with and without `URL_BASE`, and the arm64 build starting under emulation. For the login: `docker exec -it doctarr doctarr password` typed at a terminal, signing in over a LAN address with curl, and signing in with a browser on localhost with and without `URL_BASE`.
 
 The dashboard was checked by hand in a browser: every screen and dialog at desktop width in the dark theme, and the main screens at phone width and in the light theme. It has no automated tests.
 
@@ -243,12 +272,13 @@ Not tested:
 - A real Samsung TV. The profile comes from Samsung's published format support and one household's experience.
 - The Recycling Bin emptying itself once an original's time is up. The code is there, with no test.
 - Libraries on NFS or SMB.
+- The login behind a real reverse proxy, and in a browser at a LAN address. Both were only tried with hand-made requests.
 - Large libraries. The biggest scan tried was 700 files, and the longest run of fixes was 122.
 - arm64 hardware. The image was only run under emulation.
 
 ## Not yet
 
-Planned next: a Recycling Bin page, an automatic mode that fixes new files after a trial run you approve, bulk selection and saved views on the Issues page, a command palette, and a login.
+Planned next: a Recycling Bin page, an automatic mode that fixes new files after a trial run you approve, bulk selection and saved views on the Issues page, and a command palette.
 
 ## AI disclosure
 

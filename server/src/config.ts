@@ -15,6 +15,8 @@ const env = z.object({
   FFMPEG_THREADS: number(2),
   FFMPEG_MEMORY_MB: number(1024),
   DOCTARR_VERSION: text("dev"),
+  // "none" turns the login off, for use behind a proxy that asks for a password itself.
+  AUTH: z.preprocess(blank, z.enum(["login", "none"]).default("login")),
 })
 
 export function loadConfig(source: Record<string, string | undefined> = process.env) {
@@ -29,6 +31,7 @@ export function loadConfig(source: Record<string, string | undefined> = process.
     threads: Math.max(1, values.FFMPEG_THREADS),
     memoryLimitMb: values.FFMPEG_MEMORY_MB,
     version: values.DOCTARR_VERSION,
+    auth: values.AUTH,
     watch: true,
     log: true,
   }

@@ -14,6 +14,8 @@ COPY package.json bun.lock ./
 COPY server/package.json server/
 COPY web/package.json web/
 RUN bun install --frozen-lockfile --filter server
+COPY docker/doctarr.sh /usr/local/bin/doctarr
+RUN chmod +x /usr/local/bin/doctarr
 
 # Built on the builder's own architecture. The web bundle and the server's dependencies are plain JavaScript,
 # so one build serves every target and nothing is installed under emulation.
@@ -45,7 +47,8 @@ COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/server server
 COPY --from=build /app/web/dist web/dist
 COPY docker/entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
+COPY docker/doctarr.sh /usr/local/bin/doctarr
+RUN chmod +x /entrypoint.sh /usr/local/bin/doctarr
 VOLUME /config
 EXPOSE 3628
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD ["bun", "server/src/healthcheck.ts"]

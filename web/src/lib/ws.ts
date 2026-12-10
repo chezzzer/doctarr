@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query"
 import type { Activity, Job, JobDetail, Overview, RootFolder, ServerEvent } from "@server/api/types.ts"
 import ReconnectingWebSocket from "partysocket/ws"
 import { toast } from "sonner"
-import { api, apiKey, base } from "@/lib/api"
+import { api, base, sessionLost } from "@/lib/api"
 
 type Listener = (live: boolean) => void
 
@@ -111,8 +111,7 @@ export function connect(client: QueryClient, open: (path: string) => void) {
     }
   }
 
-  const address = async () => `${location.origin.replace(/^http/, "ws")}${base}/ws?apikey=${await apiKey()}`
-  const socket = new ReconnectingWebSocket(address, undefined, { maxReconnectionDelay: 5000 })
+  const socket = new ReconnectingWebSocket(`${location.origin.replace(/^http/, "ws")}${base}/ws`, undefined, { maxReconnectionDelay: 5000 })
   let connectedBefore = false
 
   const setLive = (value: boolean) => {
@@ -125,7 +124,11 @@ export function connect(client: QueryClient, open: (path: string) => void) {
     connectedBefore = true
     setLive(true)
   })
-  socket.addEventListener("close", () => setLive(false))
+  socket.addEventListener("close", (event) => {
+    setLive(false)
+    // The server closes the socket this way when the session behind it is no longer good.
+    if (event.code === 4401) sessionLost()
+  })
   socket.addEventListener("message", (message) => handle(JSON.parse(String(message.data)) as ServerEvent))
   return () => socket.close()
 }

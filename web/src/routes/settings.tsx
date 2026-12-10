@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { Kind, Mode, RootFolder } from "@server/api/types.ts"
 import { ArrowsClockwiseIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react"
 import { useState } from "react"
@@ -23,16 +23,21 @@ import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { apiKey } from "@/lib/api"
+import { api } from "@/lib/api"
+import { auth } from "@/lib/auth"
+import { copy } from "@/lib/copy"
 import { ago, bytes, count } from "@/lib/format"
 import { useNow } from "@/lib/now"
 import {
+  accountQuery,
+  initQuery,
   profilesQuery,
   rootFoldersQuery,
   settingsQuery,
   statusQuery,
   useRemoveRootFolder,
   useRescan,
+  useSaveEmail,
   useSaveRootFolder,
   useSaveSettings,
 } from "@/lib/queries"
@@ -241,13 +246,133 @@ function Fixing() {
   )
 }
 
+function PasswordDialog({ onClose }: { onClose: () => void }) {
+  const [current, setCurrent] = useState("")
+  const [next, setNext] = useState("")
+  const [problem, setProblem] = useState<string>()
+  const [busy, setBusy] = useState(false)
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setProblem(undefined)
+    const { error } = await auth.changePassword({ currentPassword: current, newPassword: next, revokeOtherSessions: true })
+    setBusy(false)
+    if (error) return setProblem(error.code === "INVALID_PASSWORD" ? "The current password is wrong." : error.message || "Couldn't change it.")
+    toast.success("Password changed. Other browsers were signed out.")
+    onClose()
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-sm">
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          <DialogHeader>
+            <DialogTitle>Change password</DialogTitle>
+          </DialogHeader>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="current-password">Current password</FieldLabel>
+              <Input id="current-password" type="password" autoComplete="current-password" required value={current} onChange={(event) => setCurrent(event.target.value)} />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="new-password">New password</FieldLabel>
+              <Input id="new-password" type="password" autoComplete="new-password" required minLength={8} maxLength={128} value={next} onChange={(event) => setNext(event.target.value)} />
+              <FieldDescription>At least 8 characters.</FieldDescription>
+            </Field>
+            {problem && (
+              <p role="alert" className="text-destructive">
+                {problem}
+              </p>
+            )}
+          </FieldGroup>
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+            <Button type="submit" disabled={busy}>
+              Change password
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// Hidden when the login is turned off for this install.
+function AccountSection() {
+  const client = useQueryClient()
+  const { data: init } = useQuery(initQuery)
+  const { data: account } = useQuery({ ...accountQuery, enabled: !!init?.login })
+  const save = useSaveEmail()
+  const [email, setEmail] = useState<string>()
+  const [changing, setChanging] = useState(false)
+  if (!init?.login || !account) return null
+
+  function commit() {
+    const value = email?.trim()
+    if (value && value !== account!.email) save.mutate(value)
+    setEmail(undefined)
+  }
+
+  async function signOut() {
+    await auth.signOut()
+    await client.invalidateQueries({ queryKey: initQuery.queryKey })
+    client.removeQueries({ predicate: (query) => query.queryKey[0] !== initQuery.queryKey[0] })
+  }
+
+  return (
+    <Section
+      title="Account"
+      action={
+        <Button variant="outline" size="sm" onClick={signOut}>
+          Sign out
+        </Button>
+      }
+    >
+      <FieldGroup className="gap-0 divide-y border-b">
+        <Field orientation="horizontal" className="py-3">
+          <FieldContent>
+            <FieldLabel htmlFor="account-email">Email</FieldLabel>
+          </FieldContent>
+          <Input
+            id="account-email"
+            type="email"
+            autoComplete="username"
+            value={email ?? account.email}
+            onChange={(event) => setEmail(event.target.value)}
+            onBlur={commit}
+            onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
+            className="w-64 max-w-full"
+          />
+        </Field>
+        <Field orientation="horizontal" className="py-3">
+          <FieldContent>
+            <FieldLabel>Password</FieldLabel>
+            <FieldDescription>
+              Forgotten it? Run <code className="font-mono">doctarr password</code> in the container.
+            </FieldDescription>
+          </FieldContent>
+          <Button variant="outline" onClick={() => setChanging(true)}>
+            Change password
+          </Button>
+        </Field>
+      </FieldGroup>
+      {changing && <PasswordDialog onClose={() => setChanging(false)} />}
+    </Section>
+  )
+}
+
 function About() {
   const { data: status } = useQuery(statusQuery)
   if (!status) return null
 
   async function copyKey() {
-    await navigator.clipboard.writeText(await apiKey())
-    toast.success("API key copied")
+    try {
+      await copy((await api<{ apiKey: string }>("/system/apikey")).apiKey)
+      toast.success("API key copied")
+    } catch (error) {
+      toast.error((error as Error).message)
+    }
   }
 
   const rows = [
@@ -302,6 +427,7 @@ export function Settings() {
         </ul>
       </Section>
       <Fixing />
+      <AccountSection />
       <About />
       {draft && <FolderDialog draft={draft} taken={folders.map((folder) => folder.path)} onClose={() => setDraft(undefined)} />}
     </div>

@@ -15,10 +15,11 @@ export default defineConfig({
     },
   },
   server: {
+    // The Host header is passed on as the browser sent it. The server compares it with the page a request came from.
     proxy: {
-      "/api": server,
-      "/initialize.json": server,
-      "/ping": server,
+      "/api": { target: server },
+      "/initialize.json": { target: server },
+      "/ping": { target: server },
       "/ws": { target: server, ws: true },
     },
   },

@@ -15,6 +15,19 @@ export type Status = {
   settleSeconds: number
 }
 
+// Read by the dashboard before anyone has signed in.
+export type Initialize = {
+  urlBase: string
+  version: string
+  // False when the login is turned off for this install.
+  login: boolean
+  // Whether a password has been set yet.
+  account: boolean
+  signedIn: boolean
+}
+
+export type Account = { email: string }
+
 export type Settings = { recycleDays: number; allowHardlinks: boolean }
 
 export type Profile = { id: string; name: string; summary: string }
