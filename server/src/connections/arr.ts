@@ -13,8 +13,12 @@ export type Snapshot = {
   // One folder for each movie or show.
   folders: string[]
   files: string[]
+  // The size in bytes of each of those files, as the app has it. It is known even when the library isn't mounted here.
+  sizes: number[]
   // Downloads the app is still dealing with.
   queue: { title?: string; path?: string }[]
+  // The categories the app gives its downloads. A download client usually keeps each one in a folder of that name.
+  categories: string[]
 }
 
 // A problem worth showing to the person who set the connection up. It never carries the key.
@@ -26,9 +30,13 @@ const names = { radarr: "Radarr", sonarr: "Sonarr" }
 const status = z.object({ appName: z.string(), version: z.string() })
 const rootFolder = z.object({ id: z.number(), path: z.string(), unmappedFolders: z.array(z.object({ path: z.string() })).nullish() })
 const rootFolders = z.array(rootFolder)
-const movies = z.array(z.object({ path: z.string(), movieFile: z.object({ path: z.string() }).nullish() }))
+const movies = z.array(z.object({ path: z.string(), movieFile: z.object({ path: z.string(), size: z.number().nullish() }).nullish() }))
 const series = z.array(z.object({ id: z.number(), path: z.string() }))
-const episodeFiles = z.array(z.object({ path: z.string() }))
+const episodeFiles = z.array(z.object({ path: z.string(), size: z.number().nullish() }))
+// A setting that was never filled in comes without a value at all.
+const downloadClients = z.array(z.object({ fields: z.array(z.object({ name: z.string(), value: z.unknown().optional() })).nullish() }))
+// The settings a download client's category is kept under, across the clients Radarr and Sonarr support.
+const categoryFields = new Set(["category", "moviecategory", "tvcategory", "movieimportedcategory", "tvimportedcategory"])
 const queuePage = z.object({
   totalRecords: z.number(),
   records: z.array(z.object({ title: z.string().nullish(), outputPath: z.string().nullish() })),
@@ -61,6 +69,18 @@ async function get<T>(kind: ArrKind, { url, key }: Target, path: string, schema:
   return parsed.data
 }
 
+// The category names set on the app's download clients. They only help to read a download folder, so a failure here is not one.
+async function categories(kind: ArrKind, target: Target) {
+  const clients = await get(kind, target, "/downloadclient", downloadClients).catch(() => [])
+  const found = new Set<string>()
+  for (const client of clients) {
+    for (const field of client.fields ?? []) {
+      if (categoryFields.has(field.name.toLowerCase()) && typeof field.value === "string" && field.value.trim()) found.add(field.value.trim())
+    }
+  }
+  return [...found]
+}
+
 // Every page of the queue. A short page means the list changed while it was read, so nothing is trusted.
 async function queue(kind: ArrKind, target: Target) {
   const unknown = kind === "radarr" ? "includeUnknownMovieItems" : "includeUnknownSeriesItems"
@@ -83,12 +103,25 @@ export async function arrSnapshot(kind: ArrKind, target: Target): Promise<Snapsh
     const root = await get(kind, target, `/rootfolder/${listed.id}?timeout=false`, rootFolder).catch(() => listed)
     roots.push({ path: root.path, unmapped: root.unmappedFolders?.map((folder) => folder.path) })
   }
-  const snapshot: Snapshot = { app: names[kind], version: about.version, roots, folders: [], files: [], queue: await queue(kind, target) }
+  const snapshot: Snapshot = {
+    app: names[kind],
+    version: about.version,
+    roots,
+    folders: [],
+    files: [],
+    sizes: [],
+    queue: await queue(kind, target),
+    categories: await categories(kind, target),
+  }
+  const keep = (file: { path: string; size?: number | null }) => {
+    snapshot.files.push(file.path)
+    if (file.size) snapshot.sizes.push(file.size)
+  }
 
   if (kind === "radarr") {
     for (const movie of await get(kind, target, "/movie", movies)) {
       snapshot.folders.push(movie.path)
-      if (movie.movieFile) snapshot.files.push(movie.movieFile.path)
+      if (movie.movieFile) keep(movie.movieFile)
     }
     return snapshot
   }
@@ -98,6 +131,6 @@ export async function arrSnapshot(kind: ArrKind, target: Target): Promise<Snapsh
   const asking = new PQueue({ concurrency: 4 })
   const lists = await Promise.all(shows.map((show) => asking.add(() => get(kind, target, `/episodefile?seriesId=${show.id}`, episodeFiles))))
   for (const show of shows) snapshot.folders.push(show.path)
-  for (const list of lists) for (const file of list ?? []) snapshot.files.push(file.path)
+  for (const list of lists) for (const file of list ?? []) keep(file)
   return snapshot
 }

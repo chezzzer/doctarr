@@ -37,7 +37,9 @@ function radarr(roots: string[], extra: Partial<Snapshot> = {}, id = 1, name = "
       roots: roots.map((path) => ({ path })),
       folders: films.map((film) => `${root}/${film}`),
       files: films.map((film) => `${root}/${film}/${film}.mkv`),
+      sizes: [],
       queue: [],
+      categories: [],
       ...extra,
     },
   }
@@ -153,7 +155,7 @@ test("two apps on one folder: tracked by either is tracked", async () => {
   expect(list.folders[0]!.apps.map((app) => app.name)).toEqual(["Radarr", "Radarr 4K"])
 
   // An app that keeps the folder and tracks nothing in it can't vouch for any of it.
-  const blank: Source = { id: 3, name: "New Radarr", snapshot: { app: "Radarr", version: "9.9.9.1", roots: [{ path: "/films" }], folders: [], files: [], queue: [] } }
+  const blank: Source = { id: 3, name: "New Radarr", snapshot: { app: "Radarr", version: "9.9.9.1", roots: [{ path: "/films" }], folders: [], files: [], sizes: [], queue: [], categories: [] } }
   const silenced = await find([main, blank], [local])
   expect(silenced.items).toEqual([])
   expect(silenced.folders[0]!.problem).toContain("New Radarr keeps this folder too")
@@ -172,7 +174,9 @@ test("another app's folder inside a library is that app's", async () => {
       roots: [{ path: "D:\\Anime" }],
       folders: ["D:\\Anime\\One", "D:\\Anime\\Two"],
       files: ["D:\\Anime\\One\\Season 01\\One - S01E01.mkv", "D:\\Anime\\Two\\Season 01\\Two - S01E01.mkv"],
+      sizes: [],
       queue: [],
+      categories: [],
     },
   }
   const list = await find([radarr(["/films"]), sonarr], [local, join(local, "anime")])
@@ -222,6 +226,50 @@ test("a download folder lists each download, and marks the ones that are only an
   expect((await findUntracked({ sources: [], known: [local], downloads: [downloads], minAgeMs: 0 })).items).toEqual([])
 })
 
+test("a category folder in a download folder is opened, and nothing holding a queued download is listed", async () => {
+  const local = await library("with-categories")
+  const downloads = join(home, "with-categories-complete")
+  await touch(join(downloads, "Series", "Old.Release.S01.1080p", "old.release.s01e01.mkv"), 300)
+  await touch(join(downloads, "Series", "Being.Imported.S02.1080p", "being.imported.s02e01.mkv"), 200)
+  await touch(join(downloads, "Movies", "Old.Film.2012.1080p", "old.film.mkv"), 100)
+  await touch(join(downloads, "Software", "some.tool.iso"), 50)
+  const find = (source: Source) => findUntracked({ sources: [source], known: [local], downloads: [downloads], minAgeMs: 0 })
+  const names = (list: Untracked) => list.items.map((item) => item.name).sort()
+  const queue = [{ title: "Being.Imported.S02.1080p" }]
+
+  // The app says where its downloads go: that folder's downloads are listed one by one.
+  const told = await find(radarr(["/films"], { categories: ["series"], queue }))
+  expect(names(told)).toEqual(["Movies", "Old.Release.S01.1080p", "Software"])
+  expect(told.items.find((item) => item.name === "Old.Release.S01.1080p")).toMatchObject({ root: downloads, path: join(downloads, "Series", "Old.Release.S01.1080p"), size: 300 })
+  expect(told.folders.find((folder) => folder.downloads)).toMatchObject({ items: 3, recent: 1 })
+
+  // A queued download's own folder says the same.
+  const seen = await find(radarr(["/films"], { queue: [{ title: "Being Imported", path: "/data/usenet/Series/Being.Imported.S02.1080p" }] }))
+  expect(names(seen)).toEqual(["Movies", "Old.Release.S01.1080p", "Software"])
+
+  // With nothing to go by, the whole folder is one item, and it is left alone because of the queued download inside it.
+  const untold = await find(radarr(["/films"], { queue }))
+  expect(names(untold)).toEqual(["Movies", "Software"])
+  expect(untold.folders.find((folder) => folder.downloads)).toMatchObject({ items: 2, recent: 1 })
+
+  // A queued file inside a download counts as well, whatever its folder is called.
+  const byFile = await find(radarr(["/films"], { queue: [{ title: "old.film" }] }))
+  expect(names(byFile)).toEqual(["Series", "Software"])
+})
+
+test("a download is matched to the library by the sizes the app reports, with the library out of reach", async () => {
+  const downloads = join(home, "sizes-complete")
+  await touch(join(downloads, "Echo.2005.1080p", "echo.mkv"), 1024 * 1024 + 3)
+  await touch(join(downloads, "Foxtrot.2006.1080p", "foxtrot.mkv"), 1024 * 1024 + 4)
+  // Nothing of the app's library is mounted, so it can only speak for sizes.
+  const source = radarr(["/not-mounted"], { sizes: [1024 * 1024 + 3] })
+  const list = await findUntracked({ sources: [source], known: [], downloads: [downloads], minAgeMs: 0 })
+  expect(list.items.map((item) => [item.name, item.imported])).toEqual([
+    ["Foxtrot.2006.1080p", undefined],
+    ["Echo.2005.1080p", true],
+  ])
+})
+
 test("the list is read through the API, and one silent app empties it", async () => {
   const local = await library("api")
   await touch(join(local, "Forgotten (1999)", "Forgotten (1999).mkv"))
@@ -260,6 +308,14 @@ test("the list is read through the API, and one silent app empties it", async ()
     expect(await api<{ message: string }>("/config", "PUT", { downloadFolders: [join(home, "nowhere")] })).toMatchObject({ message: expect.stringContaining("does not exist") })
     expect(await api("/config", "PUT", { downloadFolders: [downloads, `${downloads}/`] })).toMatchObject({ downloadFolders: [downloads] })
     expect(names(await api<Untracked>("/untracked"))).toEqual(["Forgotten (1999)", "Some.Download.2019"])
+
+    // The app's download client sorts into a category folder, and the app has the size of a film it copied in.
+    await touch(join(downloads, "Films", "Sorted.Download.2020", "sorted.download.mkv"), 1024 * 1024 + 9)
+    app.state.category = "films"
+    app.state.movies![0]!.size = 1024 * 1024 + 9
+    const sorted = await api<Untracked>("/untracked?again=true")
+    expect(names(sorted)).toEqual(["Forgotten (1999)", "Some.Download.2019", "Sorted.Download.2020"])
+    expect(sorted.items.find((item) => item.name === "Sorted.Download.2020")).toMatchObject({ from: "downloads", imported: true })
 
     app.state.broken = () => new Response("down", { status: 502 })
     const silent = await api<Untracked>("/untracked?again=true")

@@ -1,6 +1,6 @@
 // A stand-in for Radarr or Sonarr that answers the way the real ones do. The shapes were copied from
 // Radarr 7.0.3 and Sonarr 4.0.20 and cut down to the fields Doctarr reads, plus a few it must ignore.
-type Movie = { folder: string; file?: string }
+type Movie = { folder: string; file?: string; size?: number }
 type Show = { folder: string; files: string[] }
 type Stub = {
   kind: "radarr" | "sonarr"
@@ -12,6 +12,8 @@ type Stub = {
   // Folders the app says it has no title for. Left out, the app doesn't say.
   unmapped?: string[]
   queue?: { title: string; outputPath?: string }[]
+  // The category set on the app's one download client. Left out, the app has no download client.
+  category?: string
   // Answers every request this way instead, to play a broken or wrong server.
   broken?: () => Response
 }
@@ -56,6 +58,28 @@ export function stubArr(stub: Stub) {
         const records = all.slice((page - 1) * size, page * size).map((item, index) => ({ id: index + 1, status: "completed", trackedDownloadState: "importPending", ...item }))
         return Response.json({ page, pageSize: size, sortKey: "timeleft", sortDirection: "descending", totalRecords: all.length, records })
       }
+      if (path === "/downloadclient") {
+        if (!state.category) return Response.json([])
+        const field = state.kind === "radarr" ? "movieCategory" : "tvCategory"
+        return Response.json([
+          {
+            id: 1,
+            name: "NZBGet",
+            implementation: "Nzbget",
+            protocol: "usenet",
+            enable: true,
+            fields: [
+              { order: 0, name: "host", value: "nzbget", type: "textbox" },
+              { order: 1, name: "port", value: 6789, type: "textbox" },
+              // An empty setting has no value at all, as in the real answer.
+              { order: 3, name: "urlBase", type: "textbox" },
+              { order: 5, name: "password", value: "********", type: "password" },
+              { order: 6, name: field, value: state.category, type: "textbox" },
+              { order: 7, name: "addPaused", value: false, type: "checkbox" },
+            ],
+          },
+        ])
+      }
       if (path === "/movie") {
         return Response.json(
           (state.movies ?? []).map((movie, index) => ({
@@ -67,7 +91,7 @@ export function stubArr(stub: Stub) {
             rootFolderPath: state.roots.find((root) => movie.folder.startsWith(`${root}/`)),
             hasFile: !!movie.file,
             movieFileId: movie.file ? index + 1 : 0,
-            ...(movie.file && { movieFile: { id: index + 1, movieId: index + 1, relativePath: name(movie.file), path: movie.file, size: 1000 } }),
+            ...(movie.file && { movieFile: { id: index + 1, movieId: index + 1, relativePath: name(movie.file), path: movie.file, size: movie.size ?? 1000 } }),
           })),
         )
       }

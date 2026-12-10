@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test"
-import { lstat, mkdir, readFile, readdir, writeFile } from "node:fs/promises"
+import { lstat, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import type { BinResult, RecycleBin, RemoveResult, Untracked, UntrackedItem } from "../server/src/api/types.ts"
 import { createApp, type App } from "../server/src/app.ts"
@@ -159,6 +159,18 @@ test("a forgotten download goes to the download folder's own bin", async () => {
   const waiting = await binned("Never.Imported.2019")
   await api("/recyclebin/restore", "POST", { items: [{ from: "untracked", id: waiting.id }] })
   expect(await exists(item.path)).toBe(true)
+
+  // One from a category folder keeps its place in the bin, and is put back even when that folder has gone since.
+  await touch(join(downloads, "Films", "Sorted.Away.2020", "sorted.away.mkv"), "sorted")
+  radarr.state.category = "films"
+  const sorted = pick(await listed(), "Sorted.Away.2020")
+  expect((await remove(sorted)).body.removed).toHaveLength(1)
+  expect(await exists(join(downloads, ".doctarr-recycle", day, "Films", "Sorted.Away.2020", "sorted.away.mkv"))).toBe(true)
+  await rm(join(downloads, "Films"), { recursive: true })
+  const back = await api<BinResult>("/recyclebin/restore", "POST", { items: [{ from: "untracked", id: (await binned("Sorted.Away.2020")).id }] })
+  expect(back.body).toEqual({ done: 1, failed: [] })
+  expect(await readFile(join(downloads, "Films", "Sorted.Away.2020", "sorted.away.mkv"), "utf8")).toBe("sorted")
+  radarr.state.category = undefined
   await api("/config", "PUT", { downloadFolders: [] })
 })
 

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { copyFile, mkdir, rm, utimes } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import type { Issue, IssueDetail, JobDetail, Overview, ServerEvent } from "../server/src/api/types.ts"
+import type { BinResult, Issue, IssueDetail, JobDetail, Overview, RecycleBin, ServerEvent } from "../server/src/api/types.ts"
 import { createApp, type App } from "../server/src/app.ts"
 import { loadConfig } from "../server/src/config.ts"
 import { probe } from "../server/src/probe/ffprobe.ts"
@@ -127,8 +127,15 @@ test("a fix runs through the queue, reports live, and can be undone", async () =
   expect(await issueFor("Lossless")).toBeUndefined()
   expect((await api<Overview>("/overview")).body.recycle.count).toBe(1)
 
-  const restored = await api<JobDetail>(`/job/${jobId}/restore`, "POST")
-  expect(restored.body.original).toBe("restored")
+  // The original waits in the Recycling Bin, and is put back from there.
+  const bin = await api<RecycleBin>("/recyclebin")
+  expect(bin.body.items).toMatchObject([{ from: "fix", id: jobId, path: lossless, kind: "file" }])
+  expect(bin.body.items[0]!.size).toBeGreaterThan(0)
+  const restored = await api<BinResult>("/recyclebin/restore", "POST", { items: [{ from: "fix", id: jobId }] })
+  expect(restored.body).toEqual({ done: 1, failed: [] })
+  expect((await api<JobDetail>(`/job/${jobId}`)).body.original).toBe("restored")
+  expect((await api<RecycleBin>("/recyclebin")).body.items).toEqual([])
+  expect((await api<BinResult>("/recyclebin/delete", "POST", { items: [{ from: "fix", id: jobId }] })).body).toMatchObject({ done: 0, failed: [{ id: jobId, from: "fix" }] })
   expect(await sha256(lossless)).toBe(original)
   expect(await issueFor("Lossless")).toBeDefined()
   expect((await api(`/job/${jobId}/restore`, "POST")).status).toBe(409)

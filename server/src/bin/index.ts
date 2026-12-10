@@ -208,20 +208,25 @@ export function createBin({ db, bus, jobs, untracked, log }: Deps) {
     async act(action: "restore" | "delete", items: { from: BinItem["from"]; id: number }[]) {
       const failed: { id: number; from: BinItem["from"]; reason: string }[] = []
       let done = 0
+      // A fix's original writes its own line in the activity list when it is confirmed. Removed things are summed up in one.
+      let deleted = 0
       for (const { from, id } of items) {
         try {
           if (from === "fix") await (action === "restore" ? jobs.restore(id) : jobs.confirm(id))
           else if (action === "restore") {
             const found = await restore(id)
             bus.record("restored", `Put ${basename(found.path)} back`)
-          } else await discard(id)
+          } else {
+            await discard(id)
+            deleted++
+          }
           done++
         } catch (error) {
           if (!(error instanceof Refused)) log.error(error)
           failed.push({ id, from, reason: message(error) })
         }
       }
-      if (done && action === "delete") bus.record("removed", `Deleted ${done === 1 ? "1 item" : `${done} items`} from the Recycling Bin`)
+      if (deleted) bus.record("removed", `Deleted ${deleted === 1 ? "1 item" : `${deleted} items`} from the Recycling Bin`)
       if (done) changed()
       return { done, failed }
     },

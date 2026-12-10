@@ -35,6 +35,10 @@ const same = (a: string, b: string) => pieces(a).join("/") === pieces(b).join("/
 const within = (child: string, parent: string) => child === parent || child.startsWith(parent + sep)
 const stem = (name: string) => name.replace(/\.[^.]+$/, "")
 
+// What is directly in a folder, less what is hidden, linked or not a file or folder.
+const listing = async (dir: string) =>
+  (await readdir(dir, { withFileTypes: true }).catch(() => [])).filter((entry) => !hidden(entry.name) && !entry.isSymbolicLink() && (entry.isFile() || entry.isDirectory()))
+
 // Every file under a folder. Dot-folders and symlinks are skipped, which also leaves Doctarr's own bin and temp folders out.
 async function survey(dir: string, found: Entry[] = []) {
   for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
@@ -105,16 +109,25 @@ export async function findUntracked({ sources, known, downloads = [], minAgeMs, 
       }
     }
   }
+  // Folders a download client sorts its downloads into, by name.
+  const categories = new Set<string>()
   for (const source of sources) {
+    for (const size of source.snapshot.sizes) sizes.add(size)
+    for (const category of source.snapshot.categories) categories.add(category.toLowerCase())
     for (const item of source.snapshot.queue) {
       if (item.title) queued.add(item.title.toLowerCase())
-      if (item.path) queued.add(lastPiece(item.path).toLowerCase())
+      if (!item.path) continue
+      queued.add(lastPiece(item.path).toLowerCase())
+      // The folder a queued download sits in is where its category's downloads go.
+      const parent = pieces(item.path).at(-2)
+      if (parent) categories.add(parent.toLowerCase())
     }
   }
 
   // Too new to judge, or named in a queue: an app may be about to import it.
-  const waiting = (item: UntrackedItem) =>
-    (minAgeMs > 0 && now - item.changedAt < minAgeMs) || queued.has(item.name.toLowerCase()) || queued.has(stem(item.name).toLowerCase())
+  // For a download every folder and file inside it is looked up too, so a folder holding a queued download is left alone whole.
+  const waiting = (item: UntrackedItem, inner: string[] = []) =>
+    (minAgeMs > 0 && now - item.changedAt < minAgeMs) || [item.name, ...inner].some((name) => queued.has(name.toLowerCase()) || queued.has(stem(name).toLowerCase()))
 
   // A hardlink to a tracked file is the same file under another name.
   const tracked = (path: string, info: { dev: number; ino: number }) => paths.has(path) || inodes.has(inode(info))
@@ -199,6 +212,7 @@ export async function findUntracked({ sources, known, downloads = [], minAgeMs, 
   }
 
   // A download folder is not a library: everything in it is a download, so each thing in it is one item.
+  // A folder named after a download category is opened instead, and each thing in that is one item.
   for (const path of downloads) {
     const folder: UntrackedFolder = { path, apps: [], downloads: true, items: 0, recent: 0, held: 0 }
     folders.push(folder)
@@ -209,14 +223,21 @@ export async function findUntracked({ sources, known, downloads = [], minAgeMs, 
     else if ([...claims.keys()].some((local) => within(local, path) || within(path, local))) folder.problem = "It overlaps a library folder, so it isn't looked through as downloads."
     if (folder.problem) continue
 
-    for (const entry of await readdir(path, { withFileTypes: true }).catch(() => [])) {
-      if (hidden(entry.name) || entry.isSymbolicLink() || !(entry.isFile() || entry.isDirectory())) continue
-      const full = join(path, entry.name)
+    const entries = []
+    for (const entry of await listing(path)) {
+      if (entry.isDirectory() && categories.has(entry.name.toLowerCase())) {
+        for (const inner of await listing(join(path, entry.name))) entries.push({ entry: inner, full: join(path, entry.name, inner.name) })
+      } else entries.push({ entry, full: join(path, entry.name) })
+    }
+
+    for (const { entry, full } of entries) {
       const top = await lstat(full).catch(() => undefined)
       if (!top) continue
       const files = entry.isFile() ? [{ path: full, size: 0, changedAt: 0, video: isMedia(entry.name) }] : await survey(full)
       const stats = []
+      const inner = new Set<string>()
       for (const file of files) {
+        for (const piece of below(full, file.path) ?? []) inner.add(piece)
         const found = await lstat(file.path).catch(() => undefined)
         if (found) stats.push({ video: file.video, size: found.size, changedAt: changed(found), linked: found.nlink > 1 || inodes.has(inode(found)) })
       }
@@ -237,7 +258,7 @@ export async function findUntracked({ sources, known, downloads = [], minAgeMs, 
         videos: videos.length,
         changedAt: Math.max(changed(top), ...stats.map((file) => file.changedAt)),
       }
-      if (waiting(item)) folder.recent++
+      if (waiting(item, [...inner])) folder.recent++
       else items.push(item)
     }
     folder.items = items.filter((item) => item.root === path).length

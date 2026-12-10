@@ -113,7 +113,7 @@ The command asks for your email and a password. Run it again if you forget the p
 | `--stdin` | Reads the password from standard input, for scripts. Use `docker exec -i` |
 | `--email <address>` | Sets the account's email without asking |
 
-The email and the password can also be changed under Settings, Account. A session lasts 30 days. After ten sign-in attempts in a minute from one address, that address waits out the minute.
+The email and the password can also be changed under Settings, Account. A session lasts 30 days. Sign-in attempts are limited to about ten a minute for each address. Behind a reverse proxy every visitor may arrive from the proxy's address, and then they share that limit.
 
 Behind a reverse proxy, pass the `Host` header through. In plain nginx that is `proxy_set_header Host $host;`. Doctarr compares it with the page a request came from, and turns away requests from any other site. If the proxy serves https, have it send `X-Forwarded-Proto` so the cookie is marked Secure.
 
@@ -208,19 +208,19 @@ The library has to be mounted in the Doctarr container, but not at the path the 
 
 ### Download folders
 
-A download client's finished folder fills up with releases that were never imported, or were copied into the library and left behind. Mount that folder in the Doctarr container, then add it under Settings, Untracked files. If your client sorts downloads into categories, add each category's folder.
+A download client's finished folder fills up with releases that were never imported, or were copied into the library and left behind. Mount that folder in the Doctarr container, then add it under Settings, Untracked files.
 
-Everything directly inside a download folder is one item, with one of three labels:
+Everything directly inside a download folder is one item. A folder named after a category that Radarr or Sonarr gives its downloads, such as `Movies` or `tv`, is opened instead, and each thing in it is one item. Each item has one of three labels:
 
 | Label | What it means |
 | --- | --- |
 | Download | No video in it matches a file in a library. It was probably never imported. |
-| Imported download | Every video in it is the same size, to the byte, as a file Radarr or Sonarr tracks. It is most likely a copy of what is already in the library. |
+| Imported download | Every video in it is the same size, to the byte, as a file Radarr or Sonarr tracks. It is most likely a copy of what is already in the library. The sizes come from the apps, so this works without the library mounted. |
 | Linked download | Every video in it is hardlinked somewhere else, usually into the library by a torrent client setup. Removing it frees no space and stops the torrent seeding. |
 
 Choosing everything on the page leaves linked downloads out. Tick one yourself if you want it gone.
 
-A download that is still in Radarr's or Sonarr's queue, or changed in the last 7 days, isn't listed. Without a connection nothing in a download folder is listed, because there would be no queue to check. A removed download goes to `.doctarr-recycle` inside the download folder itself.
+A download that is still in Radarr's or Sonarr's queue, or changed in the last 7 days, isn't listed. Neither is a folder with a queued download anywhere inside it. Without a connection nothing in a download folder is listed, because there would be no queue to check. A removed download goes to `.doctarr-recycle` inside the download folder itself.
 
 Built against Radarr 7.0 and Sonarr 4.0.
 
@@ -320,8 +320,8 @@ The server is Bun, Fastify and `bun:sqlite`, with SQL written by hand. The dashb
 
 - Connections: an address and key are tried before they are saved, the key is never sent back, and a wrong key, the wrong app and a dead address are each named. These run against a stand-in that answers like Radarr and Sonarr.
 - The untracked list: a folder that isn't proven to be the app's lists nothing. Tracked files, hardlinks to them, subtitles, extras, new files and queued downloads are left out. A folder the app doesn't call unmapped is held back, a file tracked by either of two apps is tracked, and one silent app empties the list.
-- Download folders: each download is one item. One hardlinked elsewhere is marked linked, one the size of a tracked file is marked imported, and a queued one is left out. With no connection, a missing folder, or a folder inside a library, nothing is listed. A removed download goes to the download folder's own bin.
-- Removing untracked things: a folder is renamed into its library's bin and comes back whole. A tracked film, a path outside every library, an item that changed and one an app picked up in the meantime are all left alone. Nothing moves while an app is silent. A thing isn't put back over something else. Deleting is for good, old removals are cleared, and a move cut short by a crash is settled at the next start.
+- Download folders: each download is one item, and a category folder is opened. One hardlinked elsewhere is marked linked, one the size of a tracked file is marked imported, and a queued one is left out, along with any folder that holds it. With no connection, a missing folder, or a folder inside a library, nothing is listed. A removed download goes to the download folder's own bin.
+- Removing untracked things: a folder is renamed into its library's bin and comes back whole. A tracked film, a path outside every library, an item that changed and one an app picked up in the meantime are all left alone. Nothing moves while an app is silent. A thing isn't put back over something else, and is put back even when its folder has gone. A fix's original is put back from the same page. Deleting is for good, old removals are cleared, and a move cut short by a crash is settled at the next start.
 
 Checked by hand on the built image: running as a non-root user, a `docker kill` in the middle of a fix followed by a restart, static files and deep links with and without `URL_BASE`, and the arm64 build starting under emulation. Connections, the untracked list, a download folder, a removal and putting it back were run against Radarr 7.0.3 and Sonarr 4.0.20 in containers, with a handful of small files. For the login: `docker exec -it doctarr doctarr password` typed at a terminal, signing in over a LAN address with curl, and signing in with a browser on localhost with and without `URL_BASE`.
 
@@ -334,7 +334,7 @@ Not tested:
 - A real Samsung TV. The profile comes from Samsung's published format support and one household's experience.
 - The Recycling Bin clearing a fix's original once its time is up. The code is there, with no test. Clearing removed files is tested.
 - Libraries on NFS or SMB.
-- The untracked list and removals on a real library. They have only seen a few files in a test Radarr and Sonarr, never thousands of titles, a Radarr or Sonarr on Windows, or a library on a merged or network disk.
+- The untracked list and removals on a real library. They have only seen a few files in a test Radarr and Sonarr. A made-up library of 300 shows and 1,500 films listed in under a second on a local disk, but it has never seen thousands of real titles, a Radarr or Sonarr on Windows, or a library on a merged or network disk.
 - The login behind a real reverse proxy, and in a browser at a LAN address. Both were only tried with hand-made requests.
 - Large libraries. The biggest scan tried was 700 files, and the longest run of fixes was 122.
 - arm64 hardware. The image was only run under emulation.
