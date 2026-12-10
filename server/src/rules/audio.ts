@@ -1,4 +1,5 @@
 import { extname } from "node:path"
+import { canonical, languageName } from "../languages.ts"
 import { isMatroska, type FixPlan, type OutputStream } from "../pipeline/plan.ts"
 import type { Probe, Stream } from "../probe/ffprobe.ts"
 import { plays, type DeviceProfile } from "../profiles/index.ts"
@@ -162,13 +163,6 @@ const defaultFlag: Rule = {
   },
 }
 
-const variants: Record<string, string> = {
-  en: "eng", fr: "fra", fre: "fra", de: "deu", ger: "deu", es: "spa", it: "ita", ja: "jpn", ko: "kor",
-  zh: "zho", chi: "zho", nl: "nld", dut: "nld", pt: "por", ru: "rus", sv: "swe", da: "dan", no: "nor",
-  fi: "fin", pl: "pol", cs: "ces", cze: "ces", el: "ell", gre: "ell", tr: "tur", hi: "hin", mi: "mri", mao: "mri",
-}
-const language = (code: string) => variants[code.toLowerCase()] ?? code.toLowerCase()
-
 const preferredLanguage: Rule = {
   id: "audio-no-preferred-language",
   name: "No audio in your language",
@@ -179,11 +173,11 @@ const preferredLanguage: Rule = {
     const tagged = audioOf(probe)
       .map((s) => s.language)
       .filter((code): code is string => !!code && code !== "und")
-      .map(language)
-    if (!tagged.length || tagged.includes(language(ctx.language))) return
+      .map(canonical)
+    if (!tagged.length || tagged.includes(canonical(ctx.language))) return
     return {
       title: "No audio track in your language",
-      detail: `The audio is tagged ${[...new Set(tagged)].join(", ")} and this root folder expects ${language(ctx.language)}. This usually needs a different release.`,
+      detail: `The audio is ${[...new Set(tagged)].map(languageName).join(", ")} and this root folder expects ${languageName(ctx.language)}. This usually needs a different release.`,
     }
   },
 }

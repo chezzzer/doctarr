@@ -15,6 +15,7 @@ import type {
   IssueDetail,
   Job,
   JobDetail,
+  Language,
   Notifier,
   NotifierInput,
   NotifierTest,
@@ -44,6 +45,7 @@ export const historyQuery = queryOptions({ queryKey: ["history"], queryFn: () =>
 export const jobQuery = (id: number) => queryOptions({ queryKey: ["job", id], queryFn: () => api<JobDetail>(`/job/${id}`) })
 export const activityQuery = queryOptions({ queryKey: ["activity"], queryFn: () => api<Activity[]>("/activity?limit=12") })
 export const profilesQuery = queryOptions({ queryKey: ["profiles"], queryFn: () => api<Profile[]>("/profile"), staleTime: Infinity })
+export const languagesQuery = queryOptions({ queryKey: ["languages"], queryFn: () => api<Language[]>("/language"), staleTime: Infinity })
 export const settingsQuery = queryOptions({ queryKey: ["settings"], queryFn: () => api<Settings>("/config") })
 export const statusQuery = queryOptions({ queryKey: ["status"], queryFn: () => api<Status>("/system/status"), staleTime: Infinity })
 export const browseQuery = (path?: string) =>

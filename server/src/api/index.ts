@@ -10,6 +10,7 @@ import type { Connections } from "../connections/index.ts"
 import { rootById, roots, setSetting, setting, type Db } from "../db/index.ts"
 import type { Bus } from "../events/index.ts"
 import { Refused, type Jobs } from "../jobs/index.ts"
+import { languages } from "../languages.ts"
 import { NotifyError, type Notifications } from "../notify/index.ts"
 import { profiles } from "../profiles/index.ts"
 import { rules } from "../rules/index.ts"
@@ -92,6 +93,7 @@ export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, view
   app.put("/account", (request) => auth.setEmail(z.object({ email: z.string() }).parse(request.body).email))
 
   app.get("/profile", () => profiles.map(({ id, name, summary }) => ({ id, name, summary })))
+  app.get("/language", () => languages)
   app.get("/rule", () => rules.map(({ id, name, description }) => ({ id, name, description })))
 
   app.get("/config", settings)

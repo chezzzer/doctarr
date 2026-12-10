@@ -1,11 +1,14 @@
 import { z } from "zod"
+import { canonical } from "../languages.ts"
 import { profiles } from "../profiles/index.ts"
 
+// Kept under one code for each language, whichever of its codes was sent.
 const language = z
   .string()
   .trim()
   .toLowerCase()
   .regex(/^[a-z]{2,3}$/, "Language must be a two or three letter code, like eng")
+  .transform(canonical)
 
 const rootFields = {
   name: z.string().trim().max(60).optional(),

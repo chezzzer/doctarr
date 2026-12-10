@@ -126,6 +126,9 @@ export type Profile = { id: string; name: string; summary: string }
 
 export type Rule = { id: string; name: string; description: string }
 
+// `also` holds the other codes the same language goes by, so a search for "fr" or "fre" finds French.
+export type Language = { code: string; name: string; also: string[] }
+
 export type Directory = { path: string; parent?: string; directories: { name: string; path: string }[] }
 
 export type RootFolderInput = { path: string; name?: string; kind: Kind; profile: string; mode: Mode; language?: string }

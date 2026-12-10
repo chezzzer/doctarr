@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, test } from "bun:test"
+import { canonical, languageName } from "../../server/src/languages.ts"
 import { probe, type Probe } from "../../server/src/probe/ffprobe.ts"
 import { profileById } from "../../server/src/profiles/index.ts"
 import { evaluate } from "../../server/src/rules/index.ts"
@@ -102,12 +103,15 @@ describe("audio-no-preferred-language", () => {
   test("reports a file with no track in the root folder's language", async () => {
     const found = await check("rule-french", french)
     expect(found[lang]).toMatchObject({ severity: "info" })
+    expect(found[lang]!.detail).toStartWith("The audio is French and this root folder expects English.")
     expect(found[lang]!.proposal).toBeUndefined()
   })
 
   test("matches language codes across their variants", async () => {
     expect(await check("rule-french", french, { language: "fra" })).toEqual({})
     expect(await check("rule-french", french, { language: "fr" })).toEqual({})
+    expect(["pt-BR", "PT", "por", "zh_TW", "chi", "nob", "tlh"].map(canonical)).toEqual(["por", "por", "por", "zho", "zho", "nor", "tlh"])
+    expect([languageName("ger"), languageName("mi"), languageName("tlh")]).toEqual(["German", "Māori", "tlh"])
   })
 
   test("says nothing when the tracks are untagged", async () => {

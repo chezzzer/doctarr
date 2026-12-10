@@ -154,6 +154,21 @@ test("a root folder in report mode is never changed", async () => {
   await api(`/rootfolder/${root!.id}`, "PUT", { language: "eng" })
 })
 
+test("a language is listed by name and kept under one code", async () => {
+  const listed = (await api<{ code: string; name: string; also: string[] }[]>("/language")).body
+  expect(listed.find((language) => language.code === "fra")).toEqual({ code: "fra", name: "French", also: ["fr", "fre"] })
+  expect(new Set(listed.map((language) => language.code)).size).toBe(listed.length)
+  const every = listed.flatMap((language) => [language.code, ...language.also])
+  expect(new Set(every).size).toBe(every.length)
+
+  const [root] = (await api<{ id: number }[]>("/rootfolder")).body
+  for (const [sent, kept] of [["fre", "fra"], ["DE", "deu"], ["tlh", "tlh"]]) {
+    expect((await api<{ language: string }>(`/rootfolder/${root!.id}`, "PUT", { language: sent })).body.language).toBe(kept!)
+  }
+  expect((await api(`/rootfolder/${root!.id}`, "PUT", { language: "french" })).status).toBe(400)
+  await api(`/rootfolder/${root!.id}`, "PUT", { language: "eng" })
+})
+
 test("report mode counts its fixes as held, not as fixable", async () => {
   const [root] = (await api<{ id: number }[]>("/rootfolder")).body
   const before = (await api<Overview>("/overview")).body

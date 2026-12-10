@@ -8,7 +8,7 @@ import { Connections } from "@/components/connections"
 import { Notifications } from "@/components/notifications"
 import { FolderBrowser } from "@/components/folder-browser"
 import { KindToggle } from "@/components/kind-toggle"
-import { ModePicker, ProfilePicker, modes } from "@/components/pickers"
+import { LanguagePicker, ModePicker, ProfilePicker, modes } from "@/components/pickers"
 import { Section } from "@/components/section"
 import {
   AlertDialog,
@@ -56,7 +56,7 @@ function FolderDialog({ draft, taken, onClose }: { draft: Draft; taken: string[]
   const save = useSaveRootFolder()
   const adding = draft.id === undefined
   const set = (changes: Partial<Draft>) => setFields((current) => ({ ...current, ...changes }))
-  const ready = fields.path !== "" && fields.profile !== "" && /^[a-z]{2,3}$/.test(fields.language)
+  const ready = fields.path !== "" && fields.profile !== "" && fields.language !== ""
 
   function submit() {
     const { id, path, name, ...rest } = fields
@@ -105,8 +105,8 @@ function FolderDialog({ draft, taken, onClose }: { draft: Draft; taken: string[]
           </Field>
           <Field>
             <FieldLabel htmlFor="folder-language">Preferred audio language</FieldLabel>
-            <Input id="folder-language" value={fields.language} onChange={(event) => set({ language: event.target.value.toLowerCase().trim() })} className="max-w-24" maxLength={3} />
-            <FieldDescription>A code such as eng, fra or jpn. Files with no audio in it are reported.</FieldDescription>
+            <LanguagePicker id="folder-language" value={fields.language} onChange={(language) => set({ language })} />
+            <FieldDescription>Files with no audio in it are reported.</FieldDescription>
           </Field>
         </FieldGroup>
         <DialogFooter>

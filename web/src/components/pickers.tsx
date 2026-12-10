@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query"
-import type { Mode } from "@server/api/types.ts"
+import type { Language, Mode } from "@server/api/types.ts"
+import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox"
 import { Field, FieldContent, FieldDescription, FieldLabel, FieldTitle } from "@/components/ui/field"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import { profilesQuery } from "@/lib/queries"
+import { languagesQuery, profilesQuery } from "@/lib/queries"
 
 export const modes: { id: Mode; name: string; summary: string }[] = [
   { id: "ask", name: "Ask before fixing", summary: "A file changes only when you click Fix. The original is kept, so you can undo." },
@@ -42,4 +43,39 @@ export function ProfilePicker({ value, onChange }: { value: string; onChange: (v
 
 export function ModePicker({ value, onChange }: { value: Mode; onChange: (value: Mode) => void }) {
   return <Cards name="mode" options={modes} value={value} onChange={(next) => onChange(next as Mode)} />
+}
+
+// A language is found by its name or by any of its codes, so "fr", "fre" and "fra" all find French.
+const matches = (language: Language, query: string) => {
+  const typed = query.trim().toLowerCase()
+  return language.name.toLowerCase().includes(typed) || [language.code, ...language.also].some((code) => code.startsWith(typed))
+}
+
+export function LanguagePicker({ id, value, onChange }: { id: string; value: string; onChange: (code: string) => void }) {
+  const { data = [] } = useQuery(languagesQuery)
+  // A code saved through the API may not be one of the listed languages. It is shown as it is and kept unless another is picked.
+  const items = data.some((language) => language.code === value) || !value ? data : [{ code: value, name: value, also: [] }, ...data]
+  return (
+    <Combobox
+      items={items}
+      value={items.find((language) => language.code === value) ?? null}
+      onValueChange={(language: Language | null) => language && onChange(language.code)}
+      itemToStringLabel={(language: Language) => language.name}
+      isItemEqualToValue={(a: Language, b: Language) => a.code === b.code}
+      filter={matches}
+      autoHighlight
+    >
+      <ComboboxInput id={id} className="max-w-56" />
+      <ComboboxContent>
+        <ComboboxEmpty>No language by that name</ComboboxEmpty>
+        <ComboboxList>
+          {(language: Language) => (
+            <ComboboxItem key={language.code} value={language}>
+              {language.name}
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  )
 }
