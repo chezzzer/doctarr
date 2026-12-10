@@ -6,12 +6,16 @@ import { useFix } from "@/lib/queries"
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid gap-1 py-2.5 sm:grid-cols-[9.5rem_1fr] sm:gap-4">
+    <div className="grid gap-0.5 py-2.5 sm:grid-cols-[6.5rem_1fr] sm:gap-4">
       <dt className="text-muted-foreground">{label}</dt>
       <dd>{children}</dd>
     </div>
   )
 }
+
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+const guess = (measured: boolean) => (measured ? "" : ", a rough guess")
 
 type FixProps = { issue: IssueDetail; open: boolean; onOpenChange: (open: boolean) => void; onQueued?: (job: number) => void }
 
@@ -37,26 +41,21 @@ export function FixDialog({ issue, open, onOpenChange, onQueued }: FixProps) {
           <DialogTitle>Fix this file?</DialogTitle>
           <DialogDescription className="break-all">{issue.name}</DialogDescription>
         </DialogHeader>
-        <dl className="divide-y">
-          <Row label="What changes">{issue.summary}</Row>
-          <Row label="What stays identical">
-            {rewrite
-              ? "Video, subtitles, chapters and the existing audio. They are copied, not re-encoded, and checked against the original before the swap."
-              : "Everything else. The file is edited in place and not rewritten."}
+        <dl className="divide-y border-y">
+          <Row label="Changes">{issue.summary}</Row>
+          <Row label="Unchanged">
+            {rewrite ? "Video, subtitles, chapters and existing audio, checked against the original before the swap" : "Everything else, the file is edited in place"}
           </Row>
-          <Row label="Where the original goes">
-            {rewrite
-              ? "Into the Recycling Bin inside this root folder, the moment the new file has passed every check."
-              : "Nowhere. The old flags are remembered so the change can be undone."}
-          </Row>
-          <Row label="How long it's kept">
-            {issue.recycleDays} days, or until you confirm the fix is good. Until then one click puts it back.
+          <Row label="Original">{rewrite ? "Goes to this root folder's Recycling Bin" : "No copy is made, the old flags are remembered"}</Row>
+          <Row label={rewrite ? "Kept for" : "Undo"}>
+            {rewrite ? "" : "For "}
+            {count(issue.recycleDays, "day")}, or until you confirm the fix
           </Row>
           {issue.estimate && (
-            <Row label="Time and space">
-              Takes {about(issue.estimate.seconds)}
-              {!issue.estimate.measured && ", a rough guess until the first fix has run"}.
-              {rewrite && ` Needs ${bytes(issue.estimate.bytes * 1.1)} free while it runs.`}
+            <Row label="Takes">
+              {sentence(about(issue.estimate.seconds))}
+              {guess(issue.estimate.measured)}
+              {rewrite && `. Needs ${bytes(issue.estimate.bytes * 1.1)} free`}
             </Row>
           )}
         </dl>
@@ -85,22 +84,19 @@ export function FixAllDialog({ overview, open, onOpenChange }: FixAllProps) {
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Fix {count(files, "file")}?</DialogTitle>
-          <DialogDescription>They run one at a time, smallest first. Each is checked against its original before it is swapped in.</DialogDescription>
+          <DialogDescription>One at a time, smallest first.</DialogDescription>
         </DialogHeader>
-        <dl className="divide-y">
-          <Row label="Time">
-            Takes {about(seconds)} in total{!measured && ", a rough guess until the first fix has run"}.
+        <dl className="divide-y border-y">
+          <Row label="Checks">Each new file is checked against its original before the swap</Row>
+          <Row label="Takes">
+            {sentence(about(seconds))} in total{guess(measured)}
           </Row>
-          <Row label="Disk space">
-            Originals stay in the Recycling Bin for {overview.recycle.days} days, so this can use up to {bytes(size)} until then.
-            {Number.isFinite(free) && ` ${bytes(free)} is free.`}
-            {tight && (
-              <span className="mt-1 block text-warning">
-                That is more than is free. A fix that doesn't fit is skipped, never forced. Confirm finished fixes as good to make room.
-              </span>
-            )}
+          <Row label="Space">
+            Up to {bytes(size)} until the originals clear in {count(overview.recycle.days, "day")}
+            {Number.isFinite(free) && `. ${bytes(free)} is free`}
+            {tight && <span className="mt-1 block text-warning">More than is free. A fix that doesn't fit is skipped. Confirm finished fixes to make room.</span>}
           </Row>
-          <Row label="Undo">Every fix can be put back from Activity until its original is cleared.</Row>
+          <Row label="Undo">From Activity, until each original clears</Row>
         </dl>
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
