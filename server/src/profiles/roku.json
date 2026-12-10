@@ -1,0 +1,31 @@
+{
+  "id": "roku",
+  "name": "Roku",
+  "subject": "Roku players",
+  "summary": "Roku players and TVs. No TrueHD, and DTS needs a receiver that decodes it.",
+  "audio": {
+    "playable": [
+      "ac3",
+      "eac3",
+      "aac",
+      "mp3",
+      "mp2",
+      "flac",
+      "opus",
+      "vorbis",
+      "pcm",
+      "alac"
+    ],
+    "firstTrackOnly": false
+  },
+  "compatibilityTrack": {
+    "codec": "eac3",
+    "name": "Dolby Digital Plus"
+  },
+  "sources": [
+    {
+      "url": "https://developer.roku.com/dev/docs/media",
+      "says": "Roku's supported audio is AAC, MP3, WAV (PCM), AIFF, FLAC, ALAC, Dolby Digital and Dolby Digital Plus. DTS is passthrough only. Dolby TrueHD is not on the list."
+    }
+  ]
+}

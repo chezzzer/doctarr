@@ -4,8 +4,22 @@
   "subject": "Samsung TVs",
   "summary": "Tizen smart TVs. No TrueHD or DTS, and the first audio track has to be one the TV plays.",
   "audio": {
-    "playable": ["ac3", "eac3", "aac", "mp3", "mp2", "flac", "opus", "vorbis", "pcm"],
+    "playable": [
+      "ac3",
+      "eac3",
+      "aac",
+      "mp3",
+      "mp2",
+      "flac",
+      "opus",
+      "vorbis",
+      "pcm"
+    ],
     "firstTrackOnly": true
   },
-  "compatibilityTrack": { "codec": "eac3", "name": "Dolby Digital Plus" }
+  "compatibilityTrack": {
+    "codec": "eac3",
+    "name": "Dolby Digital Plus"
+  },
+  "sources": []
 }

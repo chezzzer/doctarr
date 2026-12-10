@@ -1,0 +1,36 @@
+{
+  "id": "lg-webos",
+  "name": "LG TV",
+  "subject": "LG TVs",
+  "summary": "webOS smart TVs that play DTS. No TrueHD.",
+  "audio": {
+    "playable": [
+      "ac3",
+      "eac3",
+      "aac",
+      "mp3",
+      "mp2",
+      "flac",
+      "opus",
+      "vorbis",
+      "pcm",
+      "alac",
+      "dts"
+    ],
+    "firstTrackOnly": false
+  },
+  "compatibilityTrack": {
+    "codec": "eac3",
+    "name": "Dolby Digital Plus"
+  },
+  "sources": [
+    {
+      "url": "https://webostv.developer.lge.com/develop/specifications/video-audio-250",
+      "says": "LG's lists of audio formats for webOS TV 6.0, 23 and 25 have Dolby Digital, Dolby Digital Plus and DTS, and no Dolby TrueHD or MLP. DTS is marked as not available on every model."
+    },
+    {
+      "url": "https://webostv.developer.lge.com/develop/specifications/video-audio-230",
+      "says": "DTS and DTS-HD are available in specific models only."
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from "bun:test"
 import { canonical, languageName } from "../../server/src/languages.ts"
 import { probe, type Probe } from "../../server/src/probe/ffprobe.ts"
-import { profileById } from "../../server/src/profiles/index.ts"
+import { profileById, profiles } from "../../server/src/profiles/index.ts"
 import { evaluate } from "../../server/src/rules/index.ts"
 import { fixture, type Audio } from "../fixtures.ts"
 
@@ -79,6 +79,42 @@ describe("audio-first-track-incompatible", () => {
 
   test("the generic profile accepts lossless audio", async () => {
     expect(await check("rule-truehd-only", [{ codec: "truehd" }], { profile: generic })).toEqual({})
+  })
+})
+
+describe("device profiles", () => {
+  const lg = profileById("lg-webos")
+  const lgNoDts = profileById("lg-webos-no-dts")
+  const roku = profileById("roku")
+
+  test("every profile says where its list comes from, except the two that are not from a maker's page", () => {
+    for (const profile of profiles) {
+      expect(profile.sources.length > 0).toBe(!["generic", "samsung-tizen"].includes(profile.id))
+      for (const source of profile.sources) expect(source.url).toStartWith("https://")
+    }
+    expect(new Set(profiles.map((profile) => profile.id)).size).toBe(profiles.length)
+  })
+
+  test("LG and Roku flag TrueHD, and add a Dolby Digital Plus track", async () => {
+    for (const profile of [lg, lgNoDts, roku]) {
+      const found = await check("rule-truehd-only", [{ codec: "truehd" }], { profile })
+      expect(found[first]!.title).toBe(`${profile.subject} can't play any of this file's audio tracks`)
+      const streams = (found[first]!.proposal!.plan as { streams: { source: number; encode?: { codec: string } }[] }).streams
+      expect(streams[1]!.encode!.codec).toBe("eac3")
+    }
+  })
+
+  test("DTS is flagged only where the device can't decode it", async () => {
+    expect(await check("rule-dts-only", [{ codec: "dts" }], { profile: lg })).toEqual({})
+    expect((await check("rule-dts-only", [{ codec: "dts" }], { profile: lgNoDts }))[first]).toBeDefined()
+    expect((await check("rule-dts-only", [{ codec: "dts" }], { profile: roku }))[first]).toBeDefined()
+  })
+
+  test("a second track the device plays is enough, because only Samsung is tied to the first", async () => {
+    for (const profile of [lg, lgNoDts, roku]) {
+      expect(await check("rule-truehd-ac3", [{ codec: "truehd", default: true }, { codec: "ac3" }], { profile })).toEqual({ [flag]: expect.anything() })
+      expect(await check("rule-ac3-truehd", [{ codec: "ac3", default: true }, { codec: "truehd" }], { profile })).toEqual({})
+    }
   })
 })
 
