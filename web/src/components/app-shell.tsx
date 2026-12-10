@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { ClockCounterClockwiseIcon, GearSixIcon, HeartbeatIcon, MoonIcon, SquaresFourIcon, SunIcon, WarningDiamondIcon } from "@phosphor-icons/react"
+import { MoonIcon, SunIcon } from "@phosphor-icons/react"
 import { useSyncExternalStore } from "react"
 import { NavLink, Outlet, useLocation } from "react-router"
 import { RunningJob } from "@/components/running-job"
@@ -26,78 +26,78 @@ import { cn } from "@/lib/utils"
 import { isLive, onLive } from "@/lib/ws"
 
 const pages = [
-  { to: "/", title: "Overview", icon: SquaresFourIcon },
-  { to: "/issues", title: "Issues", icon: WarningDiamondIcon },
-  { to: "/activity", title: "Activity", icon: ClockCounterClockwiseIcon },
-  { to: "/settings", title: "Settings", icon: GearSixIcon },
+  { to: "/", title: "Overview" },
+  { to: "/issues", title: "Issues" },
+  { to: "/activity", title: "Activity" },
+  { to: "/settings", title: "Settings" },
 ]
+
+export function Wordmark({ className }: { className?: string }) {
+  return (
+    <span className={cn("flex items-center gap-2", className)}>
+      <svg viewBox="0 0 32 32" aria-hidden className="size-6 shrink-0">
+        <rect width="32" height="32" rx="8" className="fill-primary" />
+        <path d="M5 17h5l2.5-7 4.5 13 3-9 1.5 3H27" fill="none" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="stroke-primary-foreground" />
+      </svg>
+      <span className="text-sm font-semibold tracking-tight">Doctarr</span>
+    </span>
+  )
+}
 
 function Navigation() {
   const { pathname } = useLocation()
   const { setOpenMobile } = useSidebar()
   const { data: issues } = useQuery(issuesQuery)
   const { data: queue } = useQuery(queueQuery)
-  const badges: Record<string, number | undefined> = {
+  const counts: Record<string, number | undefined> = {
     "/issues": issues?.filter((issue) => issue.status === "open").length,
     "/activity": queue?.length,
   }
 
   return (
-    <SidebarMenu>
+    <SidebarMenu className="gap-0.5">
       {pages.map((page) => (
         <SidebarMenuItem key={page.to}>
           <SidebarMenuButton
             isActive={page.to === "/" ? pathname === "/" : pathname.startsWith(page.to)}
             render={<NavLink to={page.to} onClick={() => setOpenMobile(false)} />}
+            className="h-8 px-3 text-muted-foreground data-active:text-foreground"
           >
-            <page.icon />
             <span>{page.title}</span>
           </SidebarMenuButton>
-          {!!badges[page.to] && <SidebarMenuBadge>{badges[page.to]!.toLocaleString()}</SidebarMenuBadge>}
+          {!!counts[page.to] && (
+            <SidebarMenuBadge className="right-2 font-normal text-muted-foreground">
+              {counts[page.to]!.toLocaleString()}
+            </SidebarMenuBadge>
+          )}
         </SidebarMenuItem>
       ))}
     </SidebarMenu>
   )
 }
 
-function Connection() {
+function Footer() {
   const live = useSyncExternalStore(onLive, isLive)
   const { data: status } = useQuery(statusQuery)
+  const { theme, setTheme } = useTheme()
+  const dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)
+
   return (
-    <div className="flex items-center justify-between px-2 py-1 text-muted-foreground">
-      <span className="inline-flex items-center gap-1.5">
-        <span className={cn("size-1.5 rounded-full", live ? "bg-success" : "bg-warning")} />
-        {live ? "Live" : "Reconnecting"}
-      </span>
-      <span>{status?.version}</span>
+    <div className="flex items-center justify-between gap-2 pl-3 text-xs text-muted-foreground">
+      <span role="status">{live ? status?.version : "Reconnecting"}</span>
+      <Button variant="ghost" size="icon" onClick={() => setTheme(dark ? "light" : "dark")} aria-label={dark ? "Use the light theme" : "Use the dark theme"}>
+        {dark ? <SunIcon /> : <MoonIcon />}
+      </Button>
     </div>
   )
 }
 
-function ThemeToggle() {
-  const { theme, setTheme } = useTheme()
-  const dark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)
-  return (
-    <Button variant="ghost" size="icon" onClick={() => setTheme(dark ? "light" : "dark")} aria-label={dark ? "Use the light theme" : "Use the dark theme"}>
-      {dark ? <SunIcon /> : <MoonIcon />}
-    </Button>
-  )
-}
-
 export function AppShell() {
-  const { pathname } = useLocation()
-  const title = pages.find((page) => (page.to === "/" ? pathname === "/" : pathname.startsWith(page.to)))?.title
-
   return (
-    <SidebarProvider>
+    <SidebarProvider style={{ "--sidebar-width": "13.5rem" } as React.CSSProperties}>
       <Sidebar>
-        <SidebarHeader>
-          <div className="flex items-center gap-2 px-2 py-1.5">
-            <span className="flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground">
-              <HeartbeatIcon weight="bold" className="size-4" />
-            </span>
-            <span className="text-sm font-semibold tracking-tight">Doctarr</span>
-          </div>
+        <SidebarHeader className="px-5 pt-5 pb-3">
+          <Wordmark />
         </SidebarHeader>
         <SidebarContent>
           <SidebarGroup>
@@ -107,17 +107,18 @@ export function AppShell() {
           </SidebarGroup>
         </SidebarContent>
         <SidebarFooter>
-          <Connection />
+          <Footer />
         </SidebarFooter>
       </Sidebar>
       <SidebarInset className="min-w-0">
-        <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur">
+        <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-3 border-b bg-background px-4 md:hidden">
           <SidebarTrigger className="-ml-1" />
-          <h1 className="flex-1 text-sm font-medium">{title}</h1>
-          <ThemeToggle />
+          <Wordmark />
         </header>
-        <main className="flex-1 p-4 md:p-6">
-          <Outlet />
+        <main className="flex-1 px-4 py-6 sm:px-8 md:px-10 md:py-10">
+          <div className="mx-auto w-full max-w-6xl">
+            <Outlet />
+          </div>
         </main>
         <RunningJob />
       </SidebarInset>
