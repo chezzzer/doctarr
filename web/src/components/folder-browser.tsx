@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { ArrowBendLeftUpIcon, FolderIcon, PlusIcon } from "@phosphor-icons/react"
+import { ArrowBendLeftUpIcon, FolderIcon } from "@phosphor-icons/react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -24,7 +24,6 @@ export function FolderBrowser({ taken, onPick }: Props) {
         </Button>
         <code className="min-w-0 flex-1 truncate font-mono text-xs">{data?.path ?? path ?? "/"}</code>
         <Button size="sm" disabled={!data || !free(data.path)} onClick={() => data && onPick(data.path)}>
-          <PlusIcon data-icon="inline-start" />
           Add this folder
         </Button>
       </div>

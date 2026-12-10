@@ -5,8 +5,8 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { profilesQuery } from "@/lib/queries"
 
 export const modes: { id: Mode; name: string; summary: string }[] = [
-  { id: "ask", name: "Ask before fixing", summary: "Doctarr lists what it finds. A file only changes when you click Fix, and the original is kept so you can undo it." },
-  { id: "report", name: "Report only", summary: "Doctarr never changes a file here. You see what is wrong and decide what to do." },
+  { id: "ask", name: "Ask before fixing", summary: "A file changes only when you click Fix. The original is kept, so you can undo." },
+  { id: "report", name: "Report only", summary: "Nothing here is ever changed. Issues are listed, and that is all." },
 ]
 
 export const kinds = [
