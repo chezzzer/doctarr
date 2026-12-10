@@ -1,12 +1,10 @@
 import { useQuery } from "@tanstack/react-query"
 import type { Job } from "@server/api/types.ts"
-import { ClockCounterClockwiseIcon } from "@phosphor-icons/react"
 import { format, isToday, isYesterday } from "date-fns"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router"
-import { JobCard } from "@/components/job-card"
+import { JobRow } from "@/components/job-row"
 import { Button } from "@/components/ui/button"
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
 import { bytes, count } from "@/lib/format"
 import { historyQuery, overviewQuery, queueQuery } from "@/lib/queries"
@@ -15,6 +13,15 @@ import { historyQuery, overviewQuery, queueQuery } from "@/lib/queries"
 const queueShown = 6
 
 const day = (at: number) => (isToday(at) ? "Today" : isYesterday(at) ? "Yesterday" : format(at, "EEEE d MMMM"))
+
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h2 className="pb-1.5 text-xs font-medium text-muted-foreground">{title}</h2>
+      <ol className="divide-y border-y">{children}</ol>
+    </section>
+  )
+}
 
 export function Activity() {
   const { data: queue } = useQuery(queueQuery)
@@ -46,77 +53,62 @@ export function Activity() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded])
 
-  if (!queue || !history) {
-    return (
-      <div className="mx-auto flex max-w-3xl flex-col gap-3">
-        <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-16 w-full" />
-      </div>
-    )
-  }
-
-  // The fix a link points at is shown even when it sits past the cut.
-  const allQueued = showAll || queue.findIndex((job) => job.id === open) >= queueShown
-
-  if (!queue.length && !history.length) {
-    return (
-      <Empty className="mx-auto max-w-3xl border">
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <ClockCounterClockwiseIcon />
-          </EmptyMedia>
-          <EmptyTitle>No fixes yet</EmptyTitle>
-          <EmptyDescription>Every fix shows up here with its checks, its log and a way to undo it.</EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>
-          <Button variant="outline" nativeButton={false} render={<Link to="/issues" />}>
-            See issues
-          </Button>
-        </EmptyContent>
-      </Empty>
-    )
-  }
-
   const recycle = overview?.recycle
+  const empty = loaded && !queue.length && !history.length
+  // The fix a link points at is shown even when it sits past the cut.
+  const allQueued = showAll || (queue?.findIndex((job) => job.id === open) ?? -1) >= queueShown
 
   return (
-    <div ref={list} className="mx-auto flex max-w-3xl flex-col gap-6">
-      {recycle && recycle.count > 0 && (
-        <p className="rounded-lg bg-muted px-3 py-2.5">
-          {count(recycle.count, "original")} kept in the Recycling Bin, {bytes(recycle.bytes)}. Each is cleared {recycle.days} days after its fix, or when you confirm
-          the fix is good.
-        </p>
+    <div ref={list} className="flex flex-col gap-8">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">Activity</h1>
+          {empty && <p className="mt-1 text-muted-foreground">No fixes yet. Each one is listed here with its checks and a way to undo it.</p>}
+          {recycle && recycle.count > 0 && (
+            <p className="mt-1 text-muted-foreground">
+              {count(recycle.count, "original")} in the Recycling Bin, {bytes(recycle.bytes)}. Cleared {count(recycle.days, "day")} after each fix.
+            </p>
+          )}
+        </div>
+        {empty && (
+          <Button variant="outline" className="self-start" nativeButton={false} render={<Link to="/issues" />}>
+            See issues
+          </Button>
+        )}
+      </header>
+
+      {!loaded && (
+        <div className="flex flex-col gap-2">
+          {Array.from({ length: 5 }, (_, index) => (
+            <Skeleton key={index} className="h-9 w-full" />
+          ))}
+        </div>
       )}
 
-      {queue.length > 0 && (
-        <section>
-          <h2 className="mb-2 text-sm font-medium">Queue</h2>
-          <ol className="flex flex-col gap-2">
+      {queue && queue.length > 0 && (
+        <div>
+          <Group title="Queue">
             {(allQueued ? queue : queue.slice(0, queueShown)).map((job) => (
-              <JobCard key={job.id} job={job} open={open === job.id} onToggle={() => toggle(job.id)} />
+              <JobRow key={job.id} job={job} open={open === job.id} onToggle={() => toggle(job.id)} />
             ))}
-          </ol>
+          </Group>
           {!allQueued && queue.length > queueShown && (
-            <div className="mt-2 flex items-center gap-3 px-1 text-muted-foreground">
+            <div className="mt-2 flex items-center gap-3 text-muted-foreground">
               <span>{count(queue.length - queueShown, "more fix", "more fixes")} waiting</span>
               <Button variant="outline" size="sm" onClick={() => setShowAll(true)}>
                 Show all
               </Button>
             </div>
           )}
-        </section>
+        </div>
       )}
 
       {days.map((group) => (
-        <section key={group.title}>
-          <h2 className="mb-2 text-sm font-medium">{group.title}</h2>
-          <ol className="flex flex-col gap-2">
-            {group.jobs.map((job) => (
-              <JobCard key={job.id} job={job} open={open === job.id} onToggle={() => toggle(job.id)} />
-            ))}
-          </ol>
-        </section>
+        <Group key={group.title} title={group.title}>
+          {group.jobs.map((job) => (
+            <JobRow key={job.id} job={job} open={open === job.id} onToggle={() => toggle(job.id)} />
+          ))}
+        </Group>
       ))}
     </div>
   )
