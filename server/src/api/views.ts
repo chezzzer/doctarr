@@ -2,6 +2,7 @@ import { statfs } from "node:fs/promises"
 import { basename, dirname, relative } from "node:path"
 import { rootById, roots, setting, type Db, type JobRow, type RootRow } from "../db/index.ts"
 import { failedFix, fixableNow, heldByMode, type Jobs } from "../jobs/index.ts"
+import { canonical } from "../languages.ts"
 import type { FixPlan } from "../pipeline/plan.ts"
 import type { Probe } from "../probe/ffprobe.ts"
 import { profileById } from "../profiles/index.ts"
@@ -65,7 +66,7 @@ export function createViews({ db, scanner, jobs }: Deps) {
       kind: row.kind as Kind,
       profile: row.profile,
       mode: row.mode as Mode,
-      language: row.language,
+      language: canonical(row.language),
       accessible: !!space,
       files: files.files,
       healthy: files.files - affected - unreadable,
