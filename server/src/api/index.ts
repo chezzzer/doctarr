@@ -11,6 +11,7 @@ import { Refused, type Jobs } from "../jobs/index.ts"
 import { profiles } from "../profiles/index.ts"
 import { rules } from "../rules/index.ts"
 import type { Scanner } from "../scanner/index.ts"
+import type { UntrackedFinder } from "../untracked/index.ts"
 import {
   againQuery,
   browseQuery,
@@ -36,6 +37,7 @@ type Deps = {
   jobs: Jobs
   views: Views
   connections: Connections
+  untracked: UntrackedFinder
   status: Status
   auth: Auth
   apiKey: string
@@ -49,7 +51,7 @@ const isDir = (path: string) => stat(path).then((info) => info.isDirectory(), ()
 const within = (child: string, parent: string) => child === parent || child.startsWith(parent === sep ? sep : parent + sep)
 const title = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, views, connections, status, auth, apiKey, configDir }: Deps) {
+export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, views, connections, untracked, status, auth, apiKey, configDir }: Deps) {
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof Refused) return reply.code(409).send({ message: error.message })
     if (error instanceof Invalid || error instanceof BadCredentials || error instanceof ConnectionError) {
@@ -63,7 +65,11 @@ export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, view
   })
 
   const id = (request: { params: unknown }) => idParams.parse(request.params).id
-  const settings = (): Settings => ({ recycleDays: setting(db, "recycleDays", 14), allowHardlinks: setting(db, "allowHardlinks", false) })
+  const settings = (): Settings => ({
+    recycleDays: setting(db, "recycleDays", 14),
+    allowHardlinks: setting(db, "allowHardlinks", false),
+    untrackedDays: setting(db, "untrackedDays", 7),
+  })
 
   app.get("/system/status", () => status)
   app.get("/system/apikey", () => ({ apiKey }))
@@ -82,6 +88,10 @@ export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, view
     if (changes.allowHardlinks !== undefined) {
       setSetting(db, "allowHardlinks", changes.allowHardlinks)
       scanner.reevaluate()
+    }
+    if (changes.untrackedDays !== undefined) {
+      setSetting(db, "untrackedDays", changes.untrackedDays)
+      untracked.forget()
     }
     return settings()
   })
@@ -174,21 +184,27 @@ export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, view
   app.post("/connection", async (request, reply) => {
     const saved = await connections.add(connectionInput.parse(request.body))
     bus.record("folder", `Connected ${saved.name}`)
+    untracked.forget()
     bus.emit("connection.changed", { id: saved.id })
     return reply.code(201).send(saved)
   })
 
   app.put("/connection/:id", async (request) => {
     const saved = await connections.change(id(request), connectionChanges.parse(request.body))
+    untracked.forget()
     bus.emit("connection.changed", { id: saved.id })
     return saved
   })
 
   app.delete("/connection/:id", (request, reply) => {
     connections.remove(id(request))
+    untracked.forget()
     bus.emit("connection.changed", { id: id(request) })
     return reply.code(204).send()
   })
+
+  // What is in the folders the connected apps keep that none of them track. Reading it changes nothing.
+  app.get("/untracked", (request) => untracked.list(againQuery.parse(request.query).again))
 
   app.get("/overview", () => views.overview())
   app.get("/activity", (request) => views.activity(limitQuery(20, 200).parse(request.query).limit))

@@ -17,6 +17,7 @@ import { createBus } from "./events/index.ts"
 import { run } from "./exec.ts"
 import { createJobs, type Jobs } from "./jobs/index.ts"
 import { createScanner } from "./scanner/index.ts"
+import { createUntracked } from "./untracked/index.ts"
 import { registerWs } from "./ws/index.ts"
 
 async function toolVersion(cmd: string[], pattern: RegExp) {
@@ -60,6 +61,7 @@ export async function createApp(config: Config) {
   jobs = createJobs({ db, bus, scanner, options: config, log: app.log })
   const views = createViews({ db, scanner, jobs })
   const connections = createConnections({ db })
+  const untracked = createUntracked({ db, connections })
 
   const status: Status = {
     version: config.version,
@@ -128,7 +130,7 @@ export async function createApp(config: Config) {
           api.addHook("onRequest", async (request, reply) => {
             if (!(await allowed(request))) return reply.code(401).send({ message: "Unauthorized" })
           })
-          registerApi(api, { db, bus, scanner, jobs, views, connections, status, auth, apiKey, configDir: config.configDir })
+          registerApi(api, { db, bus, scanner, jobs, views, connections, untracked, status, auth, apiKey, configDir: config.configDir })
         },
         { prefix: "/api/v1" },
       )

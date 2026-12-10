@@ -28,6 +28,7 @@ import { isLive, onLive } from "@/lib/ws"
 const pages = [
   { to: "/", title: "Overview" },
   { to: "/issues", title: "Issues" },
+  { to: "/untracked", title: "Untracked" },
   { to: "/activity", title: "Activity" },
   { to: "/settings", title: "Settings" },
 ]

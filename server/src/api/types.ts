@@ -49,7 +49,45 @@ export type ConnectionFolder = {
 
 export type ConnectionCheck = { app: string; version: string; titles: number; files: number; folders: ConnectionFolder[] }
 
-export type Settings = { recycleDays: number; allowHardlinks: boolean }
+// Something in a folder another app keeps that none of the connected apps track.
+export type UntrackedItem = {
+  path: string
+  name: string
+  // The library folder it is in. A file in a tracked title's folder also names that folder.
+  root: string
+  inside?: string
+  kind: "folder" | "file"
+  size: number
+  // The files in it, and how many of them are video.
+  files: number
+  videos: number
+  changedAt: number
+}
+
+// One folder the connected apps keep, and how the look through it went.
+export type UntrackedFolder = {
+  // Where the folder is here. Left out when it wasn't found.
+  path?: string
+  // The apps that keep it, and what each calls it.
+  apps: { id: number; name: string; remote: string }[]
+  // Why nothing in it is listed, when that is so.
+  problem?: string
+  items: number
+  // Left out because it changed too recently or is still in an app's queue.
+  recent: number
+  // Left out because the app doesn't call the folder unmapped itself, so the two don't agree.
+  held: number
+}
+
+export type Untracked = {
+  checkedAt: number
+  // Set when nothing can be listed at all.
+  problem?: string
+  folders: UntrackedFolder[]
+  items: UntrackedItem[]
+}
+
+export type Settings = { recycleDays: number; allowHardlinks: boolean; untrackedDays: number }
 
 export type Profile = { id: string; name: string; summary: string }
 

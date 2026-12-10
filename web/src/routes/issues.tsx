@@ -20,13 +20,13 @@ import {
   useTable,
 } from "@tanstack/react-table"
 import type { Issue, Severity } from "@server/api/types.ts"
-import { CaretDownIcon, CaretUpIcon, MagnifyingGlassIcon } from "@phosphor-icons/react"
+import { MagnifyingGlassIcon } from "@phosphor-icons/react"
 import { useMemo, useState } from "react"
 import { useSearchParams } from "react-router"
 import { IssueSheet } from "@/components/issue-sheet"
 import { SeverityPip, severityNames } from "@/components/severity"
+import { Facet, SortHead, type Option } from "@/components/table-parts"
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
@@ -68,32 +68,6 @@ const columns = helper.columns([
 const facets = ["folder", "rule", "severity", "fix"] as const
 const none: Row[] = []
 
-type Option = { value: string; label: string; count: number }
-
-function Facet({ title, options, selected, onChange }: { title: string; options: Option[]; selected: string[]; onChange: (next: string[]) => void }) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" />}>
-        {title}
-        {selected.length > 0 && <span className="text-muted-foreground tabular-nums">{selected.length}</span>}
-        <CaretDownIcon data-icon="inline-end" className="text-muted-foreground" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent className="min-w-56">
-        {options.map((option) => (
-          <DropdownMenuCheckboxItem
-            key={option.value}
-            checked={selected.includes(option.value)}
-            onCheckedChange={(checked) => onChange(checked ? [...selected, option.value] : selected.filter((value) => value !== option.value))}
-          >
-            <span className="flex-1">{option.label}</span>
-            <span className="text-muted-foreground tabular-nums">{option.count.toLocaleString()}</span>
-          </DropdownMenuCheckboxItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
 // Where a file stands on being fixed. Only a failed fix is coloured.
 function FixState({ row }: { row: Row }) {
   if (row.fix === "fixing") {
@@ -108,25 +82,6 @@ function FixState({ row }: { row: Row }) {
   if (row.fix === "fixable") return "Fixable"
   if (row.fix === "failed") return <span className="text-destructive">Fix failed</span>
   return <span className="text-muted-foreground">{row.blocked ? "Hardlinked" : row.fixable ? "Report only" : "No fix"}</span>
-}
-
-type Sortable = { getIsSorted: () => false | "asc" | "desc"; getToggleSortingHandler: () => undefined | ((event: unknown) => void) }
-
-function SortHead({ column, children, className }: { column?: Sortable; children: React.ReactNode; className?: string }) {
-  const direction = column?.getIsSorted()
-  return (
-    <TableHead className={className} aria-sort={direction ? (direction === "asc" ? "ascending" : "descending") : undefined}>
-      <button
-        type="button"
-        onClick={column?.getToggleSortingHandler()}
-        className="inline-flex items-center gap-1 rounded-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-      >
-        {children}
-        {direction === "asc" && <CaretUpIcon weight="bold" className="size-3" />}
-        {direction === "desc" && <CaretDownIcon weight="bold" className="size-3" />}
-      </button>
-    </TableHead>
-  )
 }
 
 export function Issues() {

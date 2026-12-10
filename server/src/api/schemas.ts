@@ -23,6 +23,7 @@ export const settingsChanges = z
   .object({
     recycleDays: z.number().int().min(1, "Keep originals for 1 to 365 days").max(365, "Keep originals for 1 to 365 days"),
     allowHardlinks: z.boolean(),
+    untrackedDays: z.number().int().min(0, "Leave new files alone for 0 to 365 days").max(365, "Leave new files alone for 0 to 365 days"),
   })
   .partial()
 

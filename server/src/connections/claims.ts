@@ -41,13 +41,15 @@ export async function match(snapshot: Snapshot, remote: string, local: string): 
 
 const usual = ["/media", "/data", "/mnt"]
 
-// Folders worth trying as the local copy of another app's folder: the same path, then whatever is mounted where media usually is.
-export async function candidates(remote: string) {
+// Folders worth trying as the local copy of another app's folder: the same path, the folders inside the given ones,
+// then whatever is mounted where media usually is.
+export async function candidates(remote: string, known: string[] = []) {
   const found = isAbsolute(remote) ? [remote] : []
   const folders = async (path: string) =>
     (await readdir(path, { withFileTypes: true }).catch(() => []))
       .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
       .map((entry) => join(path, entry.name))
+  for (const folder of known) found.push(...(await folders(folder)).slice(0, 40))
   for (const top of usual) {
     found.push(top)
     for (const first of (await folders(top)).slice(0, 40)) {
@@ -61,7 +63,7 @@ export async function candidates(remote: string) {
 // The local folder that holds an app's folder: one of the given folders first, then anything mounted that fits.
 export async function locate(snapshot: Snapshot, remote: string, known: string[]) {
   let best: Match | undefined
-  for (const local of [...known, ...(await candidates(remote))]) {
+  for (const local of [...known, ...(await candidates(remote, known))]) {
     const tried = await match(snapshot, remote, local)
     if (tried.proven) return tried
     if (tried.found > (best?.found ?? 0)) best = tried

@@ -106,7 +106,7 @@ export function connect(client: QueryClient, open: (path: string) => void) {
         refresh("rootfolders", "overview", "issues", "connections")
         break
       case "connection.changed":
-        refresh("connections")
+        refresh("connections", "untracked")
         break
       case "activity":
         client.setQueryData<Activity[]>(["activity"], (old) => old && [event.data, ...old].slice(0, 12))

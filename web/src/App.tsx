@@ -12,6 +12,7 @@ import { Login } from "@/routes/login"
 import { Overview } from "@/routes/overview"
 import { Settings } from "@/routes/settings"
 import { Setup } from "@/routes/setup"
+import { Untracked } from "@/routes/untracked"
 
 function Waiting({ error }: { error: Error | null }) {
   return (
@@ -47,6 +48,7 @@ function Dashboard() {
       <Route element={folders.length ? <AppShell /> : <Navigate to="/setup" replace />}>
         <Route index element={<Overview />} />
         <Route path="issues" element={<Issues />} />
+        <Route path="untracked" element={<Untracked />} />
         <Route path="activity" element={<Activity />} />
         <Route path="settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />

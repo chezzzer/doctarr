@@ -19,6 +19,7 @@ import type {
   Rule,
   Settings,
   Status,
+  Untracked,
 } from "@server/api/types.ts"
 import { toast } from "sonner"
 import { api, initialize } from "@/lib/api"
@@ -46,6 +47,9 @@ export const connectionsQuery = queryOptions({ queryKey: ["connections"], queryF
 // The other app is asked at most every few minutes, so this stays as it is until something changes.
 export const connectionCheckQuery = (id: number) =>
   queryOptions({ queryKey: ["connections", id], queryFn: () => api<ConnectionCheck>(`/connection/${id}/check`), retry: false, staleTime: 60_000 })
+
+// Making this list reads every folder the connected apps keep, so it is kept for a while and refreshed on request.
+export const untrackedQuery = queryOptions({ queryKey: ["untracked"], queryFn: () => api<Untracked>("/untracked"), staleTime: 5 * 60_000 })
 
 const failed = (error: Error) => toast.error(error.message)
 
@@ -144,11 +148,24 @@ export function useAskAgain() {
   })
 }
 
+// Asks every connected app afresh and reads the folders again.
+export function useCheckUntracked() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<Untracked>("/untracked?again=true"),
+    onSuccess: (list) => client.setQueryData(untrackedQuery.queryKey, list),
+    onError: failed,
+  })
+}
+
 export function useSaveSettings() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (changes: Partial<Settings>) => api<Settings>("/config", "PUT", changes),
-    onSuccess: (settings) => client.setQueryData(settingsQuery.queryKey, settings),
+    onSuccess(settings) {
+      client.setQueryData(settingsQuery.queryKey, settings)
+      client.invalidateQueries({ queryKey: ["untracked"] })
+    },
     onError: failed,
   })
 }

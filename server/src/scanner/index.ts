@@ -1,10 +1,11 @@
 import { stat } from "node:fs/promises"
-import { basename, extname, sep } from "node:path"
+import { basename, sep } from "node:path"
 import { watch, type FSWatcher } from "chokidar"
 import { fdir } from "fdir"
 import PQueue from "p-queue"
 import { rootById, roots, setting, type Db, type FileRow, type RootRow } from "../db/index.ts"
 import type { Bus } from "../events/index.ts"
+import { isMedia } from "../media.ts"
 import { probe, type Probe } from "../probe/ffprobe.ts"
 import { profileById } from "../profiles/index.ts"
 import { evaluate } from "../rules/index.ts"
@@ -21,8 +22,6 @@ type Deps = {
   log: Log
 }
 
-const media = new Set([".mkv", ".mp4", ".m4v", ".mov", ".avi", ".wmv", ".ts", ".m2ts", ".webm", ".mpg", ".mpeg"])
-const isMedia = (name: string) => media.has(extname(name).toLowerCase())
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 // A timer can't hold more than this many milliseconds. A longer one fires at once.
 const longestTimer = 2 ** 31 - 1

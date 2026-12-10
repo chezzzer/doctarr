@@ -21,7 +21,7 @@
   <img src="docs/overview.png" width="900" alt="The Overview page. Each root folder has a scale of healthy and broken files, with the problems found and the latest fixes listed below.">
 </p>
 
-Doctarr checks every file in a media library against what your TV can play, says what is wrong in plain words, and fixes it when you ask. It runs as one Docker container and only needs your media folders. It doesn't connect to Sonarr, Radarr or Plex.
+Doctarr checks every file in a media library against what your TV can play, says what is wrong in plain words, and fixes it when you ask. It runs as one Docker container and only needs your media folders. Connect Radarr or Sonarr as well and it lists the files in your library that they have forgotten about.
 
 It started with Samsung TVs. A Samsung TV plays a file untouched only when the first audio track is one it can decode. When that track is TrueHD or DTS, the media server converts the audio as the file plays, and that is where playback stalls. Doctarr finds those files and puts a playable track first. The video is copied, never re-encoded.
 
@@ -131,8 +131,9 @@ The first scan starts when you finish. Nothing in a library changes until you cl
 
 - **Overview** shows how much of each root folder is healthy and which problems were found. One button fixes everything that can be fixed.
 - **Issues** lists every affected file. Open one to see its audio tracks now and after the fix, what the fix changes, how long it takes and how much space it needs.
+- **Untracked** lists what is in your library that Radarr and Sonarr don't track. See [Untracked files](#untracked-files).
 - **Activity** is the queue and the history. Each fix lists the checks it passed, with buttons to restore the original or confirm the fix.
-- **Settings** holds the root folders, how long originals are kept, and whether hardlinked files may be fixed.
+- **Settings** holds the root folders, the connections to Radarr and Sonarr, how long originals are kept, and whether hardlinked files may be fixed.
 
 <p align="center">
   <img src="docs/issue.png" width="49%" alt="An issue open, with the file's audio tracks now and after the fix">
@@ -173,6 +174,32 @@ Other safeguards:
 - ffmpeg runs one fix at a time, on two threads, and is stopped if it passes its memory limit.
 - A file whose fix failed is left out of "fix all" until it changes or you retry it by name.
 
+## Untracked files
+
+A library collects things nobody is keeping track of: a show removed from Sonarr whose folder stayed, a download that was never imported, an old copy next to the one Radarr upgraded to. Add Radarr and Sonarr under Settings, Connections, and the Untracked page lists them with their size:
+
+- a folder in the library with no movie or show behind it
+- a video lying loose in the library folder
+- a second video in a movie's or show's folder that the app doesn't know
+
+For now the page only lists. Nothing is moved or deleted.
+
+Doctarr asks the apps what they track and changes nothing in them. An API key is stored in `/config` and never sent back to the browser.
+
+The list is built to miss something before it names a file that belongs:
+
+- A folder is compared only when at least nine in ten of the files the app tracks are found in it. A library that is mounted somewhere else, or not mounted at all, lists nothing.
+- A file any connected app tracks is never listed. A hardlink to a tracked file counts as that file.
+- A folder is listed only when the app reports it as unmapped too.
+- Subtitles, artwork, `.nfo` files and extras are left alone. Extras are folders such as `Featurettes` and `Trailers`, and files ending in `-trailer` and the like.
+- Anything that changed in the last 7 days, or is named in a download queue, is left out. The 7 is in Settings.
+- When one connected app doesn't answer, nothing is listed.
+- Two apps can share a folder, such as a second Radarr for 4K. A folder has to be unknown to both.
+
+The library has to be mounted in the Doctarr container, but not at the path the app uses. Doctarr finds the folder by the files in it, looking in your root folders and under `/media`, `/data` and `/mnt`. A connection also offers the app's library folders as root folders, so you don't pick them by hand.
+
+Built against Radarr 7.0 and Sonarr 4.0.
+
 ## Configuration
 
 | Variable | Default | What it does |
@@ -199,6 +226,7 @@ On NFS or SMB shares the kernel may not report file changes. Set `CHOKIDAR_USEPO
 - The added track is Dolby Digital Plus at 640 kb/s for 5.1 (448 for 3 to 4 channels, 256 for stereo, 128 for mono). Sources with more than six channels are mixed down to 5.1. The original track stays as the next one.
 - A commentary, a stereo downmix or a track in another language is never promoted to first.
 - The preferred audio language of a root folder is English until you change it.
+- A file has to sit unchanged for 7 days before it can be listed as untracked.
 - One fix runs at a time.
 
 ## Good to know
@@ -223,6 +251,9 @@ GET    /api/v1/queue
 GET    /api/v1/history
 GET    /api/v1/job/:id                 DELETE /:id, POST /:id/restore, POST /:id/confirm
 POST   /api/v1/command                 { "name": "RescanFolders" }
+GET    /api/v1/connection              POST, PUT /:id, DELETE /:id, GET /:id/check
+POST   /api/v1/connection/test         { "kind": "radarr", "url": "http://radarr:7878", "key": "..." }
+GET    /api/v1/untracked               ?again=true asks the apps afresh
 GET    /api/v1/config                  PUT
 GET    /api/v1/account                 PUT { "email": "you@example.com" }
 GET    /ws?apikey=...                  live events
@@ -261,7 +292,10 @@ The server is Bun, Fastify and `bun:sqlite`, with SQL written by hand. The dashb
 - The API, the queue and the WebSocket end to end, report mode, ignoring an issue, the watcher, and serving the dashboard under a URL base.
 - The login: signing in over plain http on a LAN address, behind an https proxy and under a URL base. An account can't be made from the browser. The password command makes the account and resets it, and a reset signs every browser out. Requests from another site are turned away, with the login on or off. Repeated wrong passwords are held off. An install from before the login keeps its API key.
 
-Checked by hand on the built image: running as a non-root user, a `docker kill` in the middle of a fix followed by a restart, static files and deep links with and without `URL_BASE`, and the arm64 build starting under emulation. For the login: `docker exec -it doctarr doctarr password` typed at a terminal, signing in over a LAN address with curl, and signing in with a browser on localhost with and without `URL_BASE`.
+- Connections: an address and key are tried before they are saved, the key is never sent back, and a wrong key, the wrong app and a dead address are each named. These run against a stand-in that answers like Radarr and Sonarr.
+- The untracked list: a folder that isn't proven to be the app's lists nothing. Tracked files, hardlinks to them, subtitles, extras, new files and queued downloads are left out. A folder the app doesn't call unmapped is held back, a file tracked by either of two apps is tracked, and one silent app empties the list.
+
+Checked by hand on the built image: running as a non-root user, a `docker kill` in the middle of a fix followed by a restart, static files and deep links with and without `URL_BASE`, and the arm64 build starting under emulation. Connections and the untracked list were run against Radarr 7.0.3 and Sonarr 4.0.20 in containers, with a handful of small files. For the login: `docker exec -it doctarr doctarr password` typed at a terminal, signing in over a LAN address with curl, and signing in with a browser on localhost with and without `URL_BASE`.
 
 The dashboard was checked by hand in a browser: every screen and dialog at desktop width in the dark theme, and the main screens at phone width and in the light theme. It has no automated tests.
 
@@ -272,6 +306,7 @@ Not tested:
 - A real Samsung TV. The profile comes from Samsung's published format support and one household's experience.
 - The Recycling Bin emptying itself once an original's time is up. The code is there, with no test.
 - Libraries on NFS or SMB.
+- The untracked list on a real library. It has only seen a few files in a test Radarr and Sonarr, never thousands of titles, a Radarr or Sonarr on Windows, or a library on a merged or network disk.
 - The login behind a real reverse proxy, and in a browser at a LAN address. Both were only tried with hand-made requests.
 - Large libraries. The biggest scan tried was 700 files, and the longest run of fixes was 122.
 - arm64 hardware. The image was only run under emulation.

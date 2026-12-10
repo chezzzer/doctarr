@@ -21,7 +21,7 @@ export function createConnections({ db }: { db: Db }) {
 
   const ask = (target: { kind: ConnectionKind; url: string; key: string }) => arrSnapshot(target.kind, target)
 
-  async function snapshot(id: number, maxAge = fresh) {
+  async function snapshot(id: number, maxAge: number = fresh) {
     const held = cache.get(id)
     if (held && Date.now() - held.at <= maxAge) return held.snapshot
     const connection = row(id)

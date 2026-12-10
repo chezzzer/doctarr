@@ -24,9 +24,8 @@ export type Target = { url: string; key: string }
 
 const names = { radarr: "Radarr", sonarr: "Sonarr" }
 const status = z.object({ appName: z.string(), version: z.string() })
-const rootFolders = z.array(
-  z.object({ path: z.string(), unmappedFolders: z.array(z.object({ path: z.string() })).nullish() }),
-)
+const rootFolder = z.object({ id: z.number(), path: z.string(), unmappedFolders: z.array(z.object({ path: z.string() })).nullish() })
+const rootFolders = z.array(rootFolder)
 const movies = z.array(z.object({ path: z.string(), movieFile: z.object({ path: z.string() }).nullish() }))
 const series = z.array(z.object({ id: z.number(), path: z.string() }))
 const episodeFiles = z.array(z.object({ path: z.string() }))
@@ -78,10 +77,12 @@ export async function arrSnapshot(kind: ArrKind, target: Target): Promise<Snapsh
   const about = await get(kind, target, "/system/status", status)
   if (about.appName.toLowerCase() !== kind) throw new ConnectionError(`That address is ${about.appName}, not ${names[kind]}`)
 
-  const roots = (await get(kind, target, "/rootfolder", rootFolders)).map((root) => ({
-    path: root.path,
-    unmapped: root.unmappedFolders?.map((folder) => folder.path),
-  }))
+  const roots = []
+  for (const listed of await get(kind, target, "/rootfolder", rootFolders)) {
+    // The list gives up on a slow disk after a few seconds and then names no unmapped folders. Asked for one at a time, it waits.
+    const root = await get(kind, target, `/rootfolder/${listed.id}?timeout=false`, rootFolder).catch(() => listed)
+    roots.push({ path: root.path, unmapped: root.unmappedFolders?.map((folder) => folder.path) })
+  }
   const snapshot: Snapshot = { app: names[kind], version: about.version, roots, folders: [], files: [], queue: await queue(kind, target) }
 
   if (kind === "radarr") {

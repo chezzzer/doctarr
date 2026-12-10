@@ -188,42 +188,57 @@ function FolderRow({ folder, onEdit }: { folder: RootFolder; onEdit: () => void 
   )
 }
 
+// A number of days that saves when the field is left.
+function DaysField({ id, label, description, value, least, onSave }: { id: string; label: string; description: string; value: number; least: number; onSave: (days: number) => void }) {
+  const [typed, setTyped] = useState<string>()
+  const shown = typed ?? String(value)
+
+  function commit() {
+    const days = Number(shown)
+    if (shown.trim() !== "" && Number.isInteger(days) && days >= least && days <= 365 && days !== value) onSave(days)
+    setTyped(undefined)
+  }
+
+  return (
+    <Field orientation="horizontal" className="py-3">
+      <FieldContent>
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <FieldDescription>{description}</FieldDescription>
+      </FieldContent>
+      <div className="flex shrink-0 items-center gap-2">
+        <Input
+          id={id}
+          type="number"
+          min={least}
+          max={365}
+          value={shown}
+          onChange={(event) => setTyped(event.target.value)}
+          onBlur={commit}
+          onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
+          className="w-16 text-right"
+        />
+        <span className="text-muted-foreground">days</span>
+      </div>
+    </Field>
+  )
+}
+
 function Fixing() {
   const { data: settings } = useQuery(settingsQuery)
   const save = useSaveSettings()
-  const [days, setDays] = useState<string>()
   if (!settings) return null
-  const shown = days ?? String(settings.recycleDays)
-
-  function commit() {
-    const value = Number(shown)
-    if (Number.isInteger(value) && value >= 1 && value <= 365 && value !== settings!.recycleDays) save.mutate({ recycleDays: value })
-    setDays(undefined)
-  }
 
   return (
     <Section title="Fixing">
       <FieldGroup className="gap-0 divide-y border-b">
-        <Field orientation="horizontal" className="py-3">
-          <FieldContent>
-            <FieldLabel htmlFor="recycle-days">Keep originals for</FieldLabel>
-            <FieldDescription>After that the original is deleted and the fix can't be undone.</FieldDescription>
-          </FieldContent>
-          <div className="flex shrink-0 items-center gap-2">
-            <Input
-              id="recycle-days"
-              type="number"
-              min={1}
-              max={365}
-              value={shown}
-              onChange={(event) => setDays(event.target.value)}
-              onBlur={commit}
-              onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
-              className="w-16 text-right"
-            />
-            <span className="text-muted-foreground">days</span>
-          </div>
-        </Field>
+        <DaysField
+          id="recycle-days"
+          label="Keep originals for"
+          description="After that the original is deleted and the fix can't be undone."
+          value={settings.recycleDays}
+          least={1}
+          onSave={(recycleDays) => save.mutate({ recycleDays })}
+        />
         <Field orientation="horizontal" className="py-3">
           <FieldContent>
             <FieldLabel htmlFor="allow-hardlinks">Fix hardlinked files</FieldLabel>
@@ -285,6 +300,27 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
         </form>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function UntrackedSettings() {
+  const { data: settings } = useQuery(settingsQuery)
+  const save = useSaveSettings()
+  if (!settings) return null
+
+  return (
+    <Section title="Untracked files">
+      <FieldGroup className="gap-0 divide-y border-b">
+        <DaysField
+          id="untracked-days"
+          label="Leave new files alone for"
+          description="A file that changed more recently isn't listed. It may still be on its way into the library."
+          value={settings.untrackedDays}
+          least={0}
+          onSave={(untrackedDays) => save.mutate({ untrackedDays })}
+        />
+      </FieldGroup>
+    </Section>
   )
 }
 
@@ -418,6 +454,7 @@ export function Settings() {
       </Section>
       <Connections onAddFolder={(path, kind) => setDraft({ ...blank, path, kind })} />
       <Fixing />
+      <UntrackedSettings />
       <AccountSection />
       <About />
       {draft && <FolderDialog draft={draft} taken={folders.map((folder) => folder.path)} onClose={() => setDraft(undefined)} />}

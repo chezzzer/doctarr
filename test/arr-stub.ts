@@ -35,18 +35,19 @@ export function stubArr(stub: Stub) {
       if (path === "/system/status") {
         return Response.json({ appName: state.kind === "radarr" ? "Radarr" : "Sonarr", instanceName: "Stub", version: "9.9.9.1", urlBase: "", authentication: "forms" })
       }
-      if (path === "/rootfolder") {
-        return Response.json(
-          state.roots.map((root, index) => ({
-            id: index + 1,
-            path: root,
-            accessible: true,
-            freeSpace: 1_000_000_000,
-            ...(state.unmapped && {
-              unmappedFolders: state.unmapped.filter((folder) => folder.startsWith(`${root}/`)).map((folder) => ({ name: name(folder), path: folder, relativePath: name(folder) })),
-            }),
-          })),
-        )
+      if (path.startsWith("/rootfolder")) {
+        const all = state.roots.map((root, index) => ({
+          id: index + 1,
+          path: root,
+          accessible: true,
+          freeSpace: 1_000_000_000,
+          ...(state.unmapped && {
+            unmappedFolders: state.unmapped.filter((folder) => folder.startsWith(`${root}/`)).map((folder) => ({ name: name(folder), path: folder, relativePath: name(folder) })),
+          }),
+        }))
+        if (path === "/rootfolder") return Response.json(all)
+        const one = all[Number(path.split("/")[2]) - 1]
+        return one ? Response.json(one) : Response.json({ message: "NotFound" }, { status: 404 })
       }
       if (path === "/queue") {
         const size = Number(url.searchParams.get("pageSize"))
