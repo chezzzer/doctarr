@@ -33,8 +33,40 @@ services:
       - ./test:/app/test:ro
       - config:/config
       - media:/media
+      - downloads:/downloads
+
+  # Real Radarr and Sonarr to try the connections against: docker compose -f compose.dev.yml --profile arr up -d
+  # They see the media volume at /library, not at /media, so the path mapping has something to do.
+  radarr:
+    image: lscr.io/linuxserver/radarr:latest
+    profiles: [arr]
+    ports:
+      - "7878:7878"
+    environment:
+      PUID: 0
+      PGID: 0
+    volumes:
+      - radarr:/config
+      - media:/library
+      - downloads:/downloads
+
+  sonarr:
+    image: lscr.io/linuxserver/sonarr:latest
+    profiles: [arr]
+    ports:
+      - "8989:8989"
+    environment:
+      PUID: 0
+      PGID: 0
+    volumes:
+      - sonarr:/config
+      - media:/library
+      - downloads:/downloads
 
 volumes:
   scratch:
   config:
   media:
+  downloads:
+  radarr:
+  sonarr:
