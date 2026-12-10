@@ -35,7 +35,7 @@ It started with Samsung TVs. A Samsung TV plays a file untouched only when the f
 ```yaml
 services:
   doctarr:
-    image: ghcr.io/chezzzer/doctarr:0.1.0
+    image: ghcr.io/chezzzer/doctarr:0.2.0
     container_name: doctarr
     restart: unless-stopped
     ports:
@@ -82,7 +82,7 @@ docker run -d --name doctarr --restart unless-stopped \
   -v /path/to/tv:/media/tv \
   --memory 2g \
   --log-opt max-size=10m --log-opt max-file=3 \
-  ghcr.io/chezzzer/doctarr:0.1.0
+  ghcr.io/chezzzer/doctarr:0.2.0
 ```
 
 ### CasaOS
@@ -95,7 +95,7 @@ App Store, Custom Install, Import, then paste [docker-compose.yml](docker-compos
 - **Use the `PUID` and `PGID` that own your media**, the same ones Sonarr and Radarr run as.
 - **Keep it off the open internet.** There is a login, but it is new. See [Signing in](#signing-in).
 
-Image tags: `0.1.0` is this release, `0.1` follows its patch releases, `latest` is the newest release, and `main` is the newest commit.
+Image tags: `0.2.0` is this release, `0.2` follows its patch releases, `latest` is the newest release, and `main` is the newest commit.
 
 ## Signing in
 

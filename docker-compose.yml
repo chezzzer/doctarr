@@ -4,7 +4,7 @@ name: doctarr
 
 services:
   doctarr:
-    image: ghcr.io/chezzzer/doctarr:0.1.0
+    image: ghcr.io/chezzzer/doctarr:0.2.0
     container_name: doctarr
     restart: unless-stopped
     ports:
