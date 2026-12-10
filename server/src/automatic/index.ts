@@ -1,6 +1,6 @@
 import { statfs } from "node:fs/promises"
 import { basename } from "node:path"
-import type { Automatic, AutomaticRule, ServerEvent } from "../api/types.ts"
+import type { Automatic, AutomaticRule, Hours, ServerEvent } from "../api/types.ts"
 import { setSetting, setting, type Db } from "../db/index.ts"
 import type { Bus } from "../events/index.ts"
 import { fixableNow, Refused, type Jobs } from "../jobs/index.ts"
@@ -30,21 +30,36 @@ type Deps = {
   trial?: number
   // How many automatic fixes may fail one after another before the rule is paused.
   failures?: number
+  // The clock the hours are read against. Tests set their own.
+  now?: () => Date
+}
+
+const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3))
+const clockOf = (at: Date) => `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`
+
+// Whether a time of day is inside the hours. A window such as 22:00 to 06:00 runs past midnight.
+export function within(hours: Hours | null, at: Date) {
+  if (!hours) return true
+  const time = at.getHours() * 60 + at.getMinutes()
+  const [from, to] = [minutes(hours.from), minutes(hours.to)]
+  return from < to ? time >= from && time < to : time >= from || time < to
 }
 
 // Only rules that come with a fix can run by themselves.
 const fixing = rules.filter((rule) => rule.plan)
 
 // Fixes in folders set to fix automatically. Three fixes of each rule wait for an OK first, and one fix is started at a time.
-export function createAutomatic({ db, bus, jobs, log, trial = 3, failures = 3 }: Deps) {
+export function createAutomatic({ db, bus, jobs, log, trial = 3, failures = 3, now = () => new Date() }: Deps) {
   let started = false
   let timer: ReturnType<typeof setTimeout> | undefined
+  let minute: ReturnType<typeof setInterval> | undefined
   let working: Promise<void> = Promise.resolve()
 
   const load = () => setting<Saved>(db, "automatic", { rules: {} })
   const entry = (saved: Saved, rule: string) => (saved.rules[rule] ??= {})
   const lastJob = () => db.query<{ id: number | null }, []>("select max(id) as id from jobs").get()?.id ?? 0
   const on = () => !!db.query("select 1 from root_folders where mode = 'auto' limit 1").get()
+  const hours = () => setting<Hours | null>(db, "automaticHours", null)
 
   // Everything a fix could start for in the automatic folders, smallest first. A file whose fix was put back is never taken again.
   const candidates = () =>
@@ -116,11 +131,12 @@ export function createAutomatic({ db, bus, jobs, log, trial = 3, failures = 3 }:
       known.asked = waiting > 0
     }
 
-    // One fix at a time, and never in front of fixes that someone asked for.
+    // One fix at a time, never in front of fixes that someone asked for, and only inside the hours that were set.
+    // A fix that is already running when the hours end is left to finish.
     const queued = !!db.query("select 1 from jobs where status in ('queued', 'running') limit 1").get()
     const free = new Map<string, number>()
     const short = new Set<string>()
-    if (!queued) {
+    if (!queued && within(hours(), now())) {
       for (const candidate of list) {
         const known = entry(saved, candidate.rule)
         if (!known.trustedAt || known.paused) continue
@@ -227,6 +243,9 @@ export function createAutomatic({ db, bus, jobs, log, trial = 3, failures = 3 }:
           }
         }),
         shortOfSpace: saved.short ? saved.short.split(", ") : [],
+        hours: hours() && { ...hours()!, open: within(hours(), now()) },
+        clock: clockOf(now()),
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       }
     },
 
@@ -274,6 +293,9 @@ export function createAutomatic({ db, bus, jobs, log, trial = 3, failures = 3 }:
     // Called once the fixes left over from the last run are back in line, so a restart doesn't start one too many.
     start() {
       started = true
+      // Nothing happens in a library at the minute the hours begin, so the clock is looked at once a minute while hours are set.
+      minute = setInterval(() => hours() && poke(0), 60_000)
+      minute.unref?.()
       poke(0)
     },
     poke,
@@ -287,6 +309,7 @@ export function createAutomatic({ db, bus, jobs, log, trial = 3, failures = 3 }:
     async stop() {
       started = false
       clearTimeout(timer)
+      clearInterval(minute)
       stopListening()
       await working
     },

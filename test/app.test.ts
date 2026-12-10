@@ -154,6 +154,22 @@ test("a root folder in report mode is never changed", async () => {
   await api(`/rootfolder/${root!.id}`, "PUT", { language: "eng" })
 })
 
+test("the hours for automatic fixing are saved, cleared and checked", async () => {
+  type Saved = { automaticHours: { from: string; to: string } | null }
+  expect((await api<Saved>("/config")).body.automaticHours).toBeNull()
+  const set = await api<Saved>("/config", "PUT", { automaticHours: { from: "22:00", to: "06:30" } })
+  expect(set.body.automaticHours).toEqual({ from: "22:00", to: "06:30" })
+  const status = (await api<{ hours: { from: string; open: boolean } | null; clock: string; timeZone: string }>("/automatic")).body
+  expect(status.hours).toMatchObject({ from: "22:00" })
+  expect(status.clock).toMatch(/^\d\d:\d\d$/)
+  expect(status.timeZone).toBeTruthy()
+  for (const wrong of [{ from: "25:00", to: "06:00" }, { from: "1am", to: "06:00" }, { from: "06:00", to: "06:00" }]) {
+    expect((await api("/config", "PUT", { automaticHours: wrong })).status).toBe(400)
+  }
+  expect((await api<Saved>("/config", "PUT", { automaticHours: null })).body.automaticHours).toBeNull()
+  expect((await api<{ hours: unknown }>("/automatic")).body.hours).toBeNull()
+})
+
 test("a language is listed by name and kept under one code", async () => {
   const listed = (await api<{ code: string; name: string; also: string[] }[]>("/language")).body
   expect(listed.find((language) => language.code === "fra")).toEqual({ code: "fra", name: "French", also: ["fr", "fre"] })

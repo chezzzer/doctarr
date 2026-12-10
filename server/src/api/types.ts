@@ -120,7 +120,10 @@ export type RecycleBin = { days: number; bytes: number; items: BinItem[] }
 export type BinRequest = { items: { from: BinItem["from"]; id: number }[] }
 export type BinResult = { done: number; failed: { from: BinItem["from"]; id: number; reason: string }[] }
 
-export type Settings = { recycleDays: number; allowHardlinks: boolean; untrackedDays: number; downloadFolders: string[] }
+// The part of the day automatic fixes may start in, as 24-hour clock times on the server. A window may run past midnight.
+export type Hours = { from: string; to: string }
+
+export type Settings = { recycleDays: number; allowHardlinks: boolean; untrackedDays: number; downloadFolders: string[]; automaticHours: Hours | null }
 
 export type Profile = { id: string; name: string; summary: string }
 
@@ -274,7 +277,8 @@ export type AutomaticRule = {
   reason?: string
   trustedAt?: number
 }
-export type Automatic = { on: boolean; needed: number; rules: AutomaticRule[]; shortOfSpace: string[] }
+// `hours.open` says whether automatic fixes may start right now. `clock` is the server's own time of day, which is what the hours are read against.
+export type Automatic = { on: boolean; needed: number; rules: AutomaticRule[]; shortOfSpace: string[]; hours: (Hours & { open: boolean }) | null; clock: string; timeZone: string }
 
 export type NotifyEvent = "problems" | "fixed" | "failed" | "warnings"
 export type NotifierService = "email" | "discord" | "ntfy" | "webhook" | "other"

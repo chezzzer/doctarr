@@ -38,7 +38,7 @@ import {
   ruleParams,
   settingsChanges,
 } from "./schemas.ts"
-import type { Directory, Settings, Status } from "./types.ts"
+import type { Directory, Hours, Settings, Status } from "./types.ts"
 import type { Views } from "./views.ts"
 
 type Deps = {
@@ -84,6 +84,7 @@ export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, view
     allowHardlinks: setting(db, "allowHardlinks", false),
     untrackedDays: setting(db, "untrackedDays", 7),
     downloadFolders: setting<string[]>(db, "downloadFolders", []),
+    automaticHours: setting<Hours | null>(db, "automaticHours", null),
   })
 
   app.get("/system/status", () => status)
@@ -119,6 +120,11 @@ export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, view
     if (changes.untrackedDays !== undefined) {
       setSetting(db, "untrackedDays", changes.untrackedDays)
       untracked.forget()
+    }
+    if (changes.automaticHours !== undefined) {
+      setSetting(db, "automaticHours", changes.automaticHours)
+      bus.emit("automatic.changed", {})
+      automatic.poke(0)
     }
     return settings()
   })

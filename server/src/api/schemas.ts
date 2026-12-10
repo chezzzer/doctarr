@@ -22,12 +22,18 @@ const rootFields = {
 export const rootFolderInput = z.object({ path: z.string().startsWith("/", "Choose a folder"), ...rootFields, language: language.default("eng") })
 export const rootFolderChanges = z.object(rootFields).partial()
 
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Give each time as hours and minutes, like 01:00")
+
 export const settingsChanges = z
   .object({
     recycleDays: z.number().int().min(1, "Keep originals for 1 to 365 days").max(365, "Keep originals for 1 to 365 days"),
     allowHardlinks: z.boolean(),
     untrackedDays: z.number().int().min(0, "Leave new files alone for 0 to 365 days").max(365, "Leave new files alone for 0 to 365 days"),
     downloadFolders: z.array(z.string().startsWith("/", "Choose a folder")).max(50),
+    automaticHours: z
+      .object({ from: clock, to: clock })
+      .refine((hours) => hours.from !== hours.to, "The hours have to start and end at different times")
+      .nullable(),
   })
   .partial()
 

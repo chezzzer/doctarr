@@ -3,7 +3,7 @@ import { copyFile, mkdir } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import type { Activity, Automatic, Issue, Job, Overview } from "../server/src/api/types.ts"
 import { createApp, type App } from "../server/src/app.ts"
-import { createAutomatic } from "../server/src/automatic/index.ts"
+import { createAutomatic, within } from "../server/src/automatic/index.ts"
 import { loadConfig } from "../server/src/config.ts"
 import { openDb, setSetting, type Db } from "../server/src/db/index.ts"
 import { createBus } from "../server/src/events/index.ts"
@@ -169,7 +169,7 @@ test("starting the trial again makes the next fixes wait for an OK", async () =>
 })
 
 // The rest runs against a database alone, with fixes that are only written down.
-function bench(name: string) {
+function bench(name: string, now?: () => Date) {
   const db = openDb(join(home, `${name}.db`))
   const bus = createBus(db)
   const started: { id: number; origin?: string }[] = []
@@ -185,7 +185,7 @@ function bench(name: string) {
     },
   }
   db.run("insert into root_folders (id, path, name, kind, profile, mode, language, created_at) values (1, ?, 'Movies', 'movies', 'generic', 'auto', 'eng', 1)", [home])
-  const automatic = createAutomatic({ db, bus, jobs, log: console })
+  const automatic = createAutomatic({ db, bus, jobs, log: console, now })
   automatic.start()
   const warnings = () => db.query<{ message: string }, []>("select message from activity where kind = 'warning' order by id").all().map((row) => row.message)
   return { db, bus, automatic, started, warnings, state: () => automatic.status().rules.find((one) => one.rule === rule)! }
@@ -298,6 +298,53 @@ test("a fix that needs more room than the disk has waits, and says so once", asy
   problem(db, 2)
   await automatic.settle()
   expect(started).toEqual([{ id: 2, origin: "auto" }])
+  await automatic.stop()
+  db.close()
+})
+
+test("with hours set, nothing is started unasked outside them, and a trial that has an OK still runs", async () => {
+  const at = (clock: string) => new Date(`2026-03-04T${clock}:00`)
+  expect([at("00:59"), at("01:00"), at("06:59"), at("07:00")].map((time) => within({ from: "01:00", to: "07:00" }, time))).toEqual([false, true, true, false])
+  expect([at("21:59"), at("22:00"), at("03:00"), at("06:00")].map((time) => within({ from: "22:00", to: "06:00" }, time))).toEqual([false, true, true, false])
+  expect(within(null, at("12:00"))).toBe(true)
+
+  let clock = at("21:30")
+  const { db, automatic, started } = bench("hours", () => clock)
+  setSetting(db, "automaticHours", { from: "01:00", to: "07:00" })
+  trust(db)
+  problem(db, 1)
+  problem(db, 2)
+  await automatic.settle()
+  expect(started).toEqual([])
+  expect(automatic.status()).toMatchObject({ hours: { from: "01:00", to: "07:00", open: false }, clock: "21:30" })
+
+  clock = at("01:00")
+  await automatic.settle()
+  expect(started).toEqual([{ id: 1, origin: "auto" }])
+  expect(automatic.status().hours!.open).toBe(true)
+
+  // The hours end while that fix is still running. It is not stopped, and the next one waits for the night after.
+  clock = at("07:00")
+  finish(db, "done")
+  db.run("update issues set status = 'ignored' where id = 1")
+  await automatic.settle()
+  expect(started.map((fix) => fix.id)).toEqual([1])
+
+  // A trial is started by a person, so the hours don't hold it back.
+  automatic.reset(rule)
+  await automatic.settle()
+  expect(automatic.approve(rule).queued).toHaveLength(1)
+  expect(started.at(-1)).toEqual({ id: 2, origin: "trial" })
+
+  // With the hours cleared the feeder goes on at any time.
+  finish(db, "done")
+  db.run("update issues set status = 'ignored' where id = 2")
+  setSetting(db, "automatic", { rules: { [rule]: { trustedAt: 1 } } })
+  setSetting(db, "automaticHours", null)
+  problem(db, 3)
+  await automatic.settle()
+  expect(started.at(-1)).toEqual({ id: 3, origin: "auto" })
+  expect(automatic.status().hours).toBeNull()
   await automatic.stop()
   db.close()
 })
