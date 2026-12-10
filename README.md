@@ -144,7 +144,7 @@ The first scan starts when you finish. Nothing in a library changes until you cl
 - **Untracked** lists what is in your library that Radarr and Sonarr don't track, and moves what you tick to the Recycling Bin. See [Untracked files](#untracked-files).
 - **Activity** is the queue and the history. Each fix lists the checks it passed, with buttons to restore the original or confirm the fix.
 - **Recycling Bin** lists everything waiting to be deleted: the originals that fixes replaced and whatever you removed as untracked. Put a thing back, or delete it now.
-- **Settings** holds the root folders and what Doctarr may do in each, the connections to Radarr and Sonarr, where notifications go, how long originals are kept, and whether hardlinked files may be fixed.
+- **Settings** holds the root folders and what Doctarr may do in each, the hours for automatic fixing, the connections to Radarr and Sonarr, the download folders, where notifications go, your account, how long originals are kept, and whether hardlinked files may be fixed.
 
 <p align="center">
   <img src="docs/issue.png" width="49%" alt="An issue open, with the file's audio tracks now and after the fix">
