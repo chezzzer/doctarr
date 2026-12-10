@@ -113,7 +113,7 @@ function HoursField({ data }: { data: Automatic }) {
       <FieldContent>
         <FieldLabel htmlFor="automatic-from">Hours</FieldLabel>
         <FieldDescription>
-          Fixes that weren't asked for start only between these times. Leave both empty for any time. The server's clock says {data.clock}, {data.timeZone}.
+          Unasked fixes start only between these times. Empty means any time. Server time is {data.clock}, {data.timeZone}.
         </FieldDescription>
       </FieldContent>
       <div className="flex shrink-0 items-center gap-2">

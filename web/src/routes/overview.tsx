@@ -55,8 +55,11 @@ function Headline({ overview, automatic }: { overview: OverviewData; automatic?:
       </Button>
     )
   } else if (unasked > 0 && unasked >= fixable.count) {
-    title = `Fixing ${count(unasked, "file")} by itself`
-    note = `One at a time. Originals kept ${count(recycle.days, "day")}.`
+    // Outside the hours that were set nothing is started, so it doesn't say that files are being fixed.
+    const hours = automatic?.hours
+    const closed = hours && !hours.open
+    title = closed ? `${count(unasked, "file")} will be fixed from ${hours.from}` : `Fixing ${count(unasked, "file")} by itself`
+    note = closed ? `Automatic fixing runs ${hours.from} to ${hours.to}. Originals kept ${count(recycle.days, "day")}.` : `One at a time. Originals kept ${count(recycle.days, "day")}.`
     action = (
       <Button size="lg" variant="outline" nativeButton={false} render={<Link to="/activity" />}>
         Open Activity
