@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import type { Kind, Mode, RootFolder } from "@server/api/types.ts"
-import { ArrowsClockwiseIcon, CopyIcon, PencilSimpleIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react"
+import { ArrowsClockwiseIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react"
 import { useState } from "react"
 import { toast } from "sonner"
 import { FolderBrowser } from "@/components/folder-browser"
@@ -18,7 +18,6 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -60,7 +59,7 @@ function FolderDialog({ draft, taken, onClose }: { draft: Draft; taken: string[]
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{adding ? "Add a root folder" : `Edit ${draft.name}`}</DialogTitle>
-          <DialogDescription>{adding ? "Doctarr starts checking it as soon as it is added." : <code className="font-mono">{draft.path}</code>}</DialogDescription>
+          <DialogDescription>{adding ? "Checking starts as soon as it's added." : <code className="font-mono">{draft.path}</code>}</DialogDescription>
         </DialogHeader>
         <FieldGroup>
           {adding &&
@@ -79,7 +78,7 @@ function FolderDialog({ draft, taken, onClose }: { draft: Draft; taken: string[]
             ))}
           <Field>
             <FieldLabel htmlFor="folder-name">Name</FieldLabel>
-            <Input id="folder-name" value={fields.name} onChange={(event) => set({ name: event.target.value })} placeholder={adding ? "Taken from the folder if left empty" : undefined} />
+            <Input id="folder-name" value={fields.name} onChange={(event) => set({ name: event.target.value })} placeholder={adding ? "The folder's name if left empty" : undefined} />
           </Field>
           <Field orientation="horizontal">
             <FieldContent>
@@ -98,7 +97,7 @@ function FolderDialog({ draft, taken, onClose }: { draft: Draft; taken: string[]
           <Field>
             <FieldLabel htmlFor="folder-language">Preferred audio language</FieldLabel>
             <Input id="folder-language" value={fields.language} onChange={(event) => set({ language: event.target.value.toLowerCase().trim() })} className="max-w-24" maxLength={3} />
-            <FieldDescription>A language code such as eng, fra or jpn. A file with no audio track in this language is reported.</FieldDescription>
+            <FieldDescription>A code such as eng, fra or jpn. Files with no audio in it are reported.</FieldDescription>
           </Field>
         </FieldGroup>
         <DialogFooter>
@@ -121,24 +120,31 @@ function FolderRow({ folder, onEdit }: { folder: RootFolder; onEdit: () => void 
   const mode = modes.find((candidate) => candidate.id === folder.mode)?.name
 
   return (
-    <li className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center">
-      <div className="min-w-0 flex-1">
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-8 gap-y-2 py-3 md:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_minmax(0,4fr)_auto]">
+      <div className="min-w-0">
         <p className="font-medium">{folder.name}</p>
         <p className="truncate font-mono text-[0.6875rem] text-muted-foreground">{folder.path}</p>
-        <p className="mt-1 text-muted-foreground">
-          {[folder.kind === "tv" ? "TV" : "Movies", device, mode, count(folder.files, "file"), folder.freeSpace !== undefined && `${bytes(folder.freeSpace)} free`]
-            .filter(Boolean)
-            .join(", ")}
-        </p>
-        <p className="text-muted-foreground">
-          {folder.scan
-            ? `Checking, ${folder.scan.done.toLocaleString()} of ${folder.scan.total.toLocaleString()}`
-            : folder.scannedAt
-              ? `Checked ${ago(folder.scannedAt)}`
-              : "Not checked yet"}
-        </p>
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="order-last col-span-2 flex gap-x-8 md:order-none md:col-span-2 md:grid md:grid-cols-subgrid">
+        <div className="min-w-0 flex-1">
+          <p className="truncate">{device}</p>
+          <p className="truncate text-muted-foreground">{mode}</p>
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate">
+            {count(folder.files, "file")}
+            {folder.freeSpace !== undefined && `, ${bytes(folder.freeSpace)} free`}
+          </p>
+          <p className="truncate text-muted-foreground">
+            {folder.scan
+              ? `Checking, ${folder.scan.done.toLocaleString()} of ${folder.scan.total.toLocaleString()}`
+              : folder.scannedAt
+                ? `Checked ${ago(folder.scannedAt)}`
+                : "Not checked yet"}
+          </p>
+        </div>
+      </div>
+      <div className="-mr-2 flex shrink-0 items-center">
         <Tooltip>
           <TooltipTrigger
             render={<Button variant="ghost" size="icon" aria-label={`Check ${folder.name} again`} disabled={!!folder.scan} onClick={() => rescan.mutate(folder.id)} />}
@@ -160,9 +166,7 @@ function FolderRow({ folder, onEdit }: { folder: RootFolder; onEdit: () => void 
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Remove {folder.name}?</AlertDialogTitle>
-              <AlertDialogDescription>
-                Doctarr stops checking this folder and forgets its issues. No file in it is touched, and anything in its Recycling Bin stays on disk.
-              </AlertDialogDescription>
+              <AlertDialogDescription>Checking stops and its issues are forgotten. No file is touched, and its Recycling Bin stays on disk.</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Keep it</AlertDialogCancel>
@@ -177,7 +181,19 @@ function FolderRow({ folder, onEdit }: { folder: RootFolder; onEdit: () => void 
   )
 }
 
-function RecyclingBin() {
+function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section>
+      <div className="flex min-h-7 items-center justify-between gap-3 border-b pb-2">
+        <h2 className="text-sm font-medium">{title}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function Fixing() {
   const { data: settings } = useQuery(settingsQuery)
   const save = useSaveSettings()
   const [days, setDays] = useState<string>()
@@ -191,46 +207,37 @@ function RecyclingBin() {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Fixing files</CardTitle>
-        <CardDescription>How long an original is kept, and which files may be fixed.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <FieldGroup>
-          <Field orientation="horizontal">
-            <FieldContent>
-              <FieldLabel htmlFor="recycle-days">Keep originals for</FieldLabel>
-              <FieldDescription>After this many days in the Recycling Bin an original is deleted and its fix can't be undone.</FieldDescription>
-            </FieldContent>
-            <div className="flex shrink-0 items-center gap-2">
-              <Input
-                id="recycle-days"
-                type="number"
-                min={1}
-                max={365}
-                value={shown}
-                onChange={(event) => setDays(event.target.value)}
-                onBlur={commit}
-                onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
-                className="w-16 text-right"
-              />
-              <span className="text-muted-foreground">days</span>
-            </div>
-          </Field>
-          <Field orientation="horizontal">
-            <FieldContent>
-              <FieldLabel htmlFor="allow-hardlinks">Fix hardlinked files</FieldLabel>
-              <FieldDescription>
-                A hardlinked file is usually still being seeded by a torrent client. Fixing it breaks the link, so the library copy and the seeding copy both take
-                up space. Off, these files are reported but left alone.
-              </FieldDescription>
-            </FieldContent>
-            <Switch id="allow-hardlinks" checked={settings.allowHardlinks} onCheckedChange={(allowHardlinks) => save.mutate({ allowHardlinks })} />
-          </Field>
-        </FieldGroup>
-      </CardContent>
-    </Card>
+    <Section title="Fixing">
+      <FieldGroup className="gap-0 divide-y border-b">
+        <Field orientation="horizontal" className="py-3">
+          <FieldContent>
+            <FieldLabel htmlFor="recycle-days">Keep originals for</FieldLabel>
+            <FieldDescription>After that the original is deleted and the fix can't be undone.</FieldDescription>
+          </FieldContent>
+          <div className="flex shrink-0 items-center gap-2">
+            <Input
+              id="recycle-days"
+              type="number"
+              min={1}
+              max={365}
+              value={shown}
+              onChange={(event) => setDays(event.target.value)}
+              onBlur={commit}
+              onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
+              className="w-16 text-right"
+            />
+            <span className="text-muted-foreground">days</span>
+          </div>
+        </Field>
+        <Field orientation="horizontal" className="py-3">
+          <FieldContent>
+            <FieldLabel htmlFor="allow-hardlinks">Fix hardlinked files</FieldLabel>
+            <FieldDescription>Usually a file a torrent client is still seeding. Fixing it breaks the link, so it takes its space twice.</FieldDescription>
+          </FieldContent>
+          <Switch id="allow-hardlinks" checked={settings.allowHardlinks} onCheckedChange={(allowHardlinks) => save.mutate({ allowHardlinks })} />
+        </Field>
+      </FieldGroup>
+    </Section>
   )
 }
 
@@ -248,32 +255,28 @@ function About() {
     ["ffmpeg", status.ffmpeg],
     ["mkvpropedit", status.mkvpropedit],
     ["Runs as", `user ${status.user}, group ${status.group}`],
-    ["Waits before checking a new file", `${Math.round(status.settleSeconds / 60) || 1} min`],
+    ["New files wait", `${Math.round(status.settleSeconds / 60) || 1} min before a check`],
     ["Started", ago(status.startedAt)],
   ]
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>About</CardTitle>
-        <CardAction>
-          <Button variant="outline" onClick={copyKey}>
-            <CopyIcon data-icon="inline-start" />
-            Copy API key
-          </Button>
-        </CardAction>
-      </CardHeader>
-      <CardContent>
-        <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
-          {rows.map(([label, value]) => (
-            <div key={label} className="contents">
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="mb-1 break-words sm:mb-0">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </CardContent>
-    </Card>
+    <Section
+      title="About"
+      action={
+        <Button variant="outline" size="sm" onClick={copyKey}>
+          Copy API key
+        </Button>
+      }
+    >
+      <dl className="divide-y border-b">
+        {rows.map(([label, value]) => (
+          <div key={label} className="grid grid-cols-[8rem_1fr] gap-x-6 py-2 sm:grid-cols-[9rem_1fr]">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="break-words">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Section>
   )
 }
 
@@ -282,27 +285,23 @@ export function Settings() {
   const [draft, setDraft] = useState<Draft>()
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>Root folders</CardTitle>
-          <CardDescription>The folders Doctarr checks, what they are checked against and whether files in them may be fixed.</CardDescription>
-          <CardAction>
-            <Button onClick={() => setDraft(blank)}>
-              <PlusIcon data-icon="inline-start" />
-              Add root folder
-            </Button>
-          </CardAction>
-        </CardHeader>
-        <CardContent>
-          <ul className="divide-y">
-            {folders.map((folder) => (
-              <FolderRow key={folder.id} folder={folder} onEdit={() => setDraft({ ...folder })} />
-            ))}
-          </ul>
-        </CardContent>
-      </Card>
-      <RecyclingBin />
+    <div className="flex max-w-3xl flex-col gap-10">
+      <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
+      <Section
+        title="Root folders"
+        action={
+          <Button size="sm" onClick={() => setDraft(blank)}>
+            Add root folder
+          </Button>
+        }
+      >
+        <ul className="divide-y border-b">
+          {folders.map((folder) => (
+            <FolderRow key={folder.id} folder={folder} onEdit={() => setDraft({ ...folder })} />
+          ))}
+        </ul>
+      </Section>
+      <Fixing />
       <About />
       {draft && <FolderDialog draft={draft} taken={folders.map((folder) => folder.path)} onClose={() => setDraft(undefined)} />}
     </div>
