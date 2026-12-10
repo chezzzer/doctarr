@@ -259,7 +259,7 @@ test("the dashboard is served under a URL base, with deep links and API errors k
       expect(await Bun.file(join(shipped, icon.src)).exists()).toBe(true)
     }
     const page = await Bun.file(join(import.meta.dir, "../web/index.html")).text()
-    expect(page).toContain('<link rel="manifest" href="manifest.webmanifest" />')
+    expect(page).toContain('<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials" />')
     expect(page).toContain('<link rel="apple-touch-icon" href="apple-touch-icon.png" />')
   } finally {
     await based.stop()
