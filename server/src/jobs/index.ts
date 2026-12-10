@@ -28,7 +28,8 @@ export const blockedReasons = {
 }
 
 // The latest fix for a file, when it failed and the file has not changed since. Such a file is only fixed again when asked for by name.
-export const failedFix = `(select j.id from jobs j where j.path = f.path and j.status = 'failed' and j.finished_at >= f.mtime
+// A changed file is read again, so the time of that reading is the test. The file's own date can't be, since downloaders set it to anything.
+export const failedFix = `(select j.id from jobs j where j.path = f.path and j.status = 'failed' and j.finished_at >= f.scanned_at
   and j.id = (select max(id) from jobs where path = f.path))`
 
 // Issues a fix could be started for right now.
