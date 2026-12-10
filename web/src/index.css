@@ -125,6 +125,16 @@
     --sidebar-ring: oklch(0.552 0.016 285.938);
 }
 
+/* The height of the phone's navigation bar, which everything pinned to the bottom of the screen sits above. */
+:root {
+  --bottom-bar: 0px;
+}
+@media (max-width: 767px) {
+  :root {
+    --bottom-bar: calc(3.5rem + 1px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

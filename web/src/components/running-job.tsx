@@ -14,7 +14,7 @@ export function RunningJob() {
   return (
     <Link
       to={`/activity?job=${job.id}`}
-      className="sticky bottom-0 z-10 block border-t bg-background px-4 py-3 hover:bg-muted focus-visible:bg-muted focus-visible:outline-none sm:px-8 md:px-10"
+      className="sticky bottom-(--bottom-bar) z-10 block border-t bg-background px-4 py-3 hover:bg-muted focus-visible:bg-muted focus-visible:outline-none sm:px-8 md:px-10"
     >
       <div className="mx-auto w-full max-w-6xl">
         <div className="flex items-baseline justify-between gap-3">

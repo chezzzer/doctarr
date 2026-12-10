@@ -20,7 +20,7 @@ createRoot(document.getElementById("root")!).render(
           <BrowserRouter basename={base || "/"}>
             <App />
           </BrowserRouter>
-          <Toaster position="bottom-right" />
+          <Toaster position="bottom-right" mobileOffset={{ bottom: "calc(var(--bottom-bar) + 12px)" }} />
         </TooltipProvider>
       </ThemeProvider>
     </QueryClientProvider>
