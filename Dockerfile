@@ -1,5 +1,6 @@
 FROM mwader/static-ffmpeg:8.0.1 AS ffmpeg
 FROM oven/bun:1.4 AS bun
+FROM ghcr.io/nicholas-fedor/shoutrrr:0.26.0 AS shoutrrr
 
 FROM debian:trixie-slim AS base
 RUN apt-get update \
@@ -7,6 +8,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=ffmpeg /ffmpeg /ffprobe /usr/local/bin/
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=shoutrrr /shoutrrr /usr/local/bin/shoutrrr
 WORKDIR /app
 
 FROM base AS dev
