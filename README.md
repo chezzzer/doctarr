@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/overview.png" width="900" alt="The Overview page. Each root folder has a scale of healthy and broken files, with the problems found and the latest fixes listed below.">
+  <img src="docs/overview.png" width="900" alt="The Overview page. One fix waits for an OK in a folder that is fixed automatically. Each root folder has a scale of healthy and broken files, with the problems found listed below.">
 </p>
 
 Doctarr checks every file in a media library against what your TV can play, says what is wrong in plain words, and fixes it when you ask, or by itself once the first few fixes have had your OK. It runs as one Docker container and only needs your media folders. Connect Radarr or Sonarr as well and it finds the files in your library that they have forgotten about, and clears them out when you say so.
@@ -138,13 +138,17 @@ The first scan starts when you finish. Nothing in a library changes until you cl
 - **Recycling Bin** lists everything waiting to be deleted: the originals that fixes replaced and whatever you removed as untracked. Put a thing back, or delete it now.
 - **Settings** holds the root folders and what Doctarr may do in each, the connections to Radarr and Sonarr, where notifications go, how long originals are kept, and whether hardlinked files may be fixed.
 
+<p align="center">
+  <img src="docs/issue.png" width="49%" alt="An issue open, with the file's audio tracks now and after the fix">
+  <img src="docs/activity.png" width="49%" alt="A finished fix in Activity, with its checks and the buttons to restore the original or confirm the fix">
+</p>
+
 On a phone the pages are in a bar at the bottom of the screen. Recycling Bin, Settings and the theme are under More.
 
 Doctarr can sit on a phone's home screen and open without the browser's bars. On an iPhone, use Share, then Add to Home Screen. Chrome on Android offers Install app only over https. Over plain http it adds a shortcut that opens in a browser tab. Nothing works offline, because every page needs the server.
 
 <p align="center">
-  <img src="docs/issue.png" width="49%" alt="An issue open, with the file's audio tracks now and after the fix">
-  <img src="docs/activity.png" width="49%" alt="A finished fix in Activity, with its checks and the buttons to restore the original or confirm the fix">
+  <img src="docs/phone.png" width="260" alt="The Overview page at a phone's width, with the pages in a bar at the bottom of the screen">
 </p>
 
 ## What it checks
@@ -218,6 +222,10 @@ A library collects things nobody is keeping track of: a show removed from Sonarr
 - a download left behind in a download folder
 
 Tick what you don't want and move it to the Recycling Bin. Nothing is ever removed by itself.
+
+<p align="center">
+  <img src="docs/untracked.png" width="900" alt="The Untracked page, listing a forgotten show folder, downloads that were never imported, and loose videos, each with its size">
+</p>
 
 A removed item is renamed into `.doctarr-recycle` inside its own library folder, so the move is instant and takes no extra space. It waits there as long as a fix's original does, 14 days unless you change it, and is then deleted. Until then the Recycling Bin page puts it back where it was. It won't put a thing back over something that has taken its place.
 
@@ -369,7 +377,7 @@ bun run test                                  # the test suite, in the Linux con
 bun run typecheck
 ```
 
-`docker compose -f compose.dev.yml run --rm app bun test/seed.ts` builds a small demo library in the dev container's `/media`, with one file for each case the dashboard handles. The screenshots above come from it.
+`docker compose -f compose.dev.yml run --rm app bun test/seed.ts` builds a small demo library in the dev container's `/media`, with one file for each case the dashboard handles. The screenshots of Overview, an issue and Activity come from it.
 
 The server is Bun, Fastify and `bun:sqlite`, with SQL written by hand. The dashboard is React, Vite, Tailwind and shadcn/ui. The generic parts come from libraries: Better Auth for the login, p-queue for the job queue, chokidar for watching, croner for the nightly check, mitt for the event bus, zod for validation, TanStack Query and Table, React Router, partysocket.
 
