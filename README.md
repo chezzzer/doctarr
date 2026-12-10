@@ -124,7 +124,7 @@ If your proxy already asks for a password, set `AUTH=none` and Doctarr won't ask
 A wizard asks three things:
 
 1. **Where is your library?** Pick each folder of movies or shows. Each one becomes a root folder.
-2. **What do you watch on?** Samsung TV, or Generic for no device in particular.
+2. **What do you watch on?** Samsung TV, LG TV, Roku, or Generic for no device in particular.
 3. **What may Doctarr do?** Ask before fixing, Fix automatically, or Report only.
 
 The first scan starts when you finish. Nothing in a library changes until you click Fix.
@@ -157,8 +157,15 @@ Doctarr can sit on a phone's home screen and open without the browser's bars. On
 
 Each root folder is checked against a device profile:
 
-- **Samsung TV** (Tizen): no TrueHD or DTS, and the first audio track decides whether the file plays untouched.
-- **Generic**: trusts the player and flags only what almost nothing can play.
+| Device | What it can't play | Where that comes from |
+| --- | --- | --- |
+| Samsung TV (Tizen) | TrueHD and DTS. The first audio track decides whether the file plays untouched | Samsung's published format support and one household's TV |
+| LG TV (webOS) | TrueHD | [LG's format list](https://webostv.developer.lge.com/develop/specifications/video-audio-250), which has no TrueHD in any year checked |
+| LG TV without DTS | TrueHD and DTS | The same list marks DTS as missing on some models. Pick this one if DTS is silent on yours |
+| Roku | TrueHD and DTS | [Roku's format list](https://developer.roku.com/dev/docs/media). It passes DTS on to a receiver and can't decode it itself |
+| Generic | Nothing common. It trusts the player | |
+
+The LG and Roku profiles come from those pages and were not tried on the devices. Where a page doesn't settle a format, the profile counts it as playable, so a profile only flags what its source says the device can't decode. If a Roku feeds a receiver that decodes DTS, use Generic.
 
 Fixes are offered for Matroska files (`.mkv`). Other containers are reported.
 
@@ -368,7 +375,7 @@ The server is Bun, Fastify and `bun:sqlite`, with SQL written by hand. The dashb
 
 `bun run test` runs these inside the Linux image, against real files built with ffmpeg:
 
-- The three rules and both device profiles, including what must not be promoted to first.
+- The three rules and the five device profiles, including what must not be promoted to first.
 - A fix from start to end: build, checks, swap, Recycling Bin, restore byte for byte, confirm, and a flag edit with its undo.
 - Output that is corrupt, has re-encoded video or has lost a subtitle track is thrown away. A fix does not start without enough free space, on a file still being written, on a hardlinked file, or from a plan that no longer matches the file. The swap stops if the original changes while the fix runs.
 - A crash after the build, between recycling the original and renaming the new file, and right after the swap, each followed by the repair at the next start.
@@ -392,6 +399,7 @@ Not tested:
 - Real releases. Every test file is a few megabytes and built with ffmpeg. No Blu-ray remux, no DTS-HD MA, TrueHD Atmos or 7.1 track, and no file of tens of gigabytes has been through a fix.
 - Real Dolby Vision and HDR10+ files. The check that their data is unchanged exists, but no test file carries any.
 - A real Samsung TV. The profile comes from Samsung's published format support and one household's experience.
+- An LG TV or a Roku. Those profiles come from LG's and Roku's own format lists and nothing else.
 - The Recycling Bin clearing a fix's original once its time is up. The code is there, with no test. Clearing removed files is tested.
 - Notifications to the real services. Discord, a mail provider such as Gmail, ntfy.sh, Gotify, Telegram and the rest were not sent to. Only the address each one is given was checked, and that a send over https from the image reaches a public web server. Mail over TLS wasn't tried, since the test mail server speaks plain SMTP.
 - Automatic fixing on a real library. It has run on six small files end to end. The pauses and the wait for space were tested with fixes that were only written down, not run. A run of thousands of fixes over days has not been tried.
