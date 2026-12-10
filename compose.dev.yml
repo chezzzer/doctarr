@@ -24,7 +24,7 @@ services:
     command: bun server/src/index.ts
     mem_limit: 2g
     ports:
-      - "8787:8787"
+      - "3628:3628"
     environment:
       CONFIG_DIR: /config
       SETTLE_SECONDS: 10

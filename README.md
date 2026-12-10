@@ -39,7 +39,7 @@ services:
     container_name: doctarr
     restart: unless-stopped
     ports:
-      - 8787:8787
+      - 3628:3628
     environment:
       PUID: 1000
       PGID: 1000
@@ -58,13 +58,13 @@ services:
 docker compose up -d
 ```
 
-Then open `http://<host>:8787`.
+Then open `http://<host>:3628`.
 
 ### Docker
 
 ```sh
 docker run -d --name doctarr --restart unless-stopped \
-  -p 8787:8787 \
+  -p 3628:3628 \
   -e PUID=1000 -e PGID=1000 -e TZ=Etc/UTC \
   -v /path/to/config:/config \
   -v /path/to/movies:/media/movies \
@@ -148,7 +148,7 @@ Other safeguards:
 | `PUID`, `PGID` | `1000` | User and group the app runs as |
 | `UMASK` | `002` | Mask for files and folders it creates |
 | `TZ` | `Etc/UTC` | Time zone. The nightly check runs at 03:00 |
-| `PORT` | `8787` | Port inside the container |
+| `PORT` | `3628` | Port inside the container |
 | `URL_BASE` | empty | Path prefix behind a reverse proxy, such as `/doctarr` |
 | `SETTLE_SECONDS` | `300` | How long a file must go unchanged before it is checked |
 | `FFMPEG_THREADS` | `2` | Threads ffmpeg may use |
@@ -160,7 +160,7 @@ On NFS or SMB shares the kernel may not report file changes. Set `CHOKIDAR_USEPO
 
 ## Defaults
 
-- Port 8787.
+- Port 3628, which spells DOCT on a phone keypad. Version 0.1.0 used 8787, which is Readarr's port.
 - Originals are kept 14 days.
 - New root folders start in "Ask before fixing". Nothing is fixed without a click.
 - The added track is Dolby Digital Plus at 640 kb/s for 5.1 (448 for 3 to 4 channels, 256 for stereo, 128 for mono). Sources with more than six channels are mixed down to 5.1. The original track stays as the next one.
@@ -203,7 +203,7 @@ Needs [Bun](https://bun.sh) and Docker.
 
 ```sh
 bun install
-docker compose -f compose.dev.yml up -d app   # API on :8787, with ffmpeg and mkvtoolnix
+docker compose -f compose.dev.yml up -d app   # API on :3628, with ffmpeg and mkvtoolnix
 bun run --cwd web dev                         # dashboard on :5173, proxied to the API
 bun run test                                  # the test suite, in the Linux container
 bun run typecheck

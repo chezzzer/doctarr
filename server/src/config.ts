@@ -6,7 +6,7 @@ const number = (fallback: number) => z.preprocess(blank, z.coerce.number().min(0
 const text = (fallback: string) => z.preprocess(blank, z.string().default(fallback))
 
 const env = z.object({
-  PORT: number(8787),
+  PORT: number(3628),
   CONFIG_DIR: text("/config"),
   WEB_DIR: text(resolve(import.meta.dir, "../../web/dist")),
   URL_BASE: z.string().default(""),

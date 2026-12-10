@@ -35,7 +35,7 @@ ENV NODE_ENV=production \
     DOCTARR_VERSION=$VERSION \
     CONFIG_DIR=/config \
     WEB_DIR=/app/web/dist \
-    PORT=8787 \
+    PORT=3628 \
     PUID=1000 \
     PGID=1000 \
     UMASK=002 \
@@ -47,7 +47,7 @@ COPY --from=build /app/web/dist web/dist
 COPY docker/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 VOLUME /config
-EXPOSE 8787
+EXPOSE 3628
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD ["bun", "server/src/healthcheck.ts"]
 ENTRYPOINT ["tini", "--", "/entrypoint.sh"]
 CMD ["bun", "server/src/index.ts"]

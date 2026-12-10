@@ -3,7 +3,7 @@ import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 
-const server = process.env.DOCTARR_SERVER ?? "http://localhost:8787"
+const server = process.env.DOCTARR_SERVER ?? "http://localhost:3628"
 
 export default defineConfig({
   // Relative asset paths, so the same build works under any URL base.
