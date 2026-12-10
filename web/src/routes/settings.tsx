@@ -4,6 +4,7 @@ import { ArrowsClockwiseIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icon
 import { useState } from "react"
 import { toast } from "sonner"
 import { Connections } from "@/components/connections"
+import { Notifications } from "@/components/notifications"
 import { FolderBrowser } from "@/components/folder-browser"
 import { KindToggle } from "@/components/kind-toggle"
 import { ModePicker, ProfilePicker, modes } from "@/components/pickers"
@@ -510,6 +511,7 @@ export function Settings() {
       <Connections onAddFolder={(path, kind) => setDraft({ ...blank, path, kind })} />
       <Fixing />
       <UntrackedSettings />
+      <Notifications />
       <AccountSection />
       <About />
       {draft && <FolderDialog draft={draft} taken={folders.map((folder) => folder.path)} onClose={() => setDraft(undefined)} />}

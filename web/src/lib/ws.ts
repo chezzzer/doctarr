@@ -108,6 +108,9 @@ export function connect(client: QueryClient, open: (path: string) => void) {
       case "connection.changed":
         refresh("connections", "untracked")
         break
+      case "notifier.changed":
+        refresh("notifiers")
+        break
       case "bin.changed":
         refresh("recyclebin", "untracked", "overview")
         break

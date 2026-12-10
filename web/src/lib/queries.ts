@@ -14,6 +14,9 @@ import type {
   IssueDetail,
   Job,
   JobDetail,
+  Notifier,
+  NotifierInput,
+  NotifierTest,
   Overview,
   Profile,
   RecycleBin,
@@ -55,6 +58,8 @@ export const connectionCheckQuery = (id: number) =>
 
 // Making this list reads every folder the connected apps keep, so it is kept for a while and refreshed on request.
 export const untrackedQuery = queryOptions({ queryKey: ["untracked"], queryFn: () => api<Untracked>("/untracked"), staleTime: 5 * 60_000 })
+
+export const notifiersQuery = queryOptions({ queryKey: ["notifiers"], queryFn: () => api<Notifier[]>("/notifier") })
 
 export const recycleBinQuery = queryOptions({ queryKey: ["recyclebin"], queryFn: () => api<RecycleBin>("/recyclebin") })
 
@@ -141,6 +146,26 @@ export function useRemoveConnection() {
   return useMutation({
     mutationFn: (id: number) => api<void>(`/connection/${id}`, "DELETE"),
     onSuccess: () => client.invalidateQueries({ queryKey: ["connections"] }),
+    onError: failed,
+  })
+}
+
+export const useTestNotifier = () => useMutation({ mutationFn: (fields: NotifierTest) => api<{ sent: boolean }>("/notifier/test", "POST", fields) })
+
+export function useSaveNotifier() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ...fields }: Partial<NotifierInput> & { id?: number }) =>
+      id === undefined ? api<Notifier>("/notifier", "POST", fields) : api<Notifier>(`/notifier/${id}`, "PUT", fields),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["notifiers"] }),
+  })
+}
+
+export function useRemoveNotifier() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api<void>(`/notifier/${id}`, "DELETE"),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["notifiers"] }),
     onError: failed,
   })
 }
