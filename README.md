@@ -180,7 +180,7 @@ On NFS or SMB shares the kernel may not report file changes. Set `CHOKIDAR_USEPO
 - After a fix, Plex and Jellyfin see a changed file and analyse it again. A track added at the front also shifts stream numbers, so an audio choice a user saved for that file can reset.
 - Symlinks are not followed.
 - Filters on the Issues page live in the URL, so a filtered view can be bookmarked.
-- The database in `/config` has no migration step yet, since there has only been one schema.
+- An update brings the database in `/config` up to date by itself. A database from a newer version is refused, so copy `/config` before you go back a version.
 
 ## API
 

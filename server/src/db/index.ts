@@ -1,6 +1,8 @@
 import { Database } from "bun:sqlite"
 
-const schema = `
+// The schema as release 0.1.0 made it. That release kept no version number, so this step is written to run
+// harmlessly over a database it created.
+const first = `
 create table if not exists settings (
   key text primary key,
   value text not null
@@ -95,13 +97,30 @@ create table if not exists activity (
 );
 `
 
+// Every change to the schema goes on the end of this list and is never edited afterwards.
+// A database runs each step once, in order, and keeps count of them in its user_version.
+const migrations = [first]
+
+function migrate(db: Database) {
+  const done = db.query<{ user_version: number }, []>("pragma user_version").get()!.user_version
+  if (done > migrations.length) {
+    throw new Error("This database was written by a newer version of Doctarr. Run that version, or put back an older copy of the config folder.")
+  }
+  for (let step = done; step < migrations.length; step++) {
+    db.transaction(() => {
+      db.run(migrations[step]!)
+      db.run(`pragma user_version = ${step + 1}`)
+    })()
+  }
+}
+
 export function openDb(path: string) {
   const db = new Database(path, { create: true, strict: true })
   db.run("pragma journal_mode = wal")
   db.run("pragma synchronous = full")
   db.run("pragma foreign_keys = on")
   db.run("pragma busy_timeout = 5000")
-  db.run(schema)
+  migrate(db)
   return db
 }
 
