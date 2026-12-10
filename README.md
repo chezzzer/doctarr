@@ -196,6 +196,8 @@ Nothing runs before you say so. For each kind of problem, the first 3 fixes wait
 
 After that, one fix is started at a time, smallest file first, and only when no fix that you asked for is waiting.
 
+To keep that work to the night, set **Hours** under Settings, Automatic fixing, such as 01:00 to 07:00. Outside them no fix is started unasked. A fix that is running when the hours end is left to finish, and fixes you start yourself run at any time. The times are read on the server's clock, which the setting shows, so set `TZ` to your own time zone.
+
 A problem stops being fixed by itself, and tells you, when:
 
 - 3 automatic fixes in a row fail.
@@ -292,7 +294,7 @@ The sending is done by [Shoutrrr](https://github.com/nicholas-fedor/shoutrrr), w
 | --- | --- | --- |
 | `PUID`, `PGID` | `1000` | User and group the app runs as |
 | `UMASK` | `002` | Mask for files and folders it creates |
-| `TZ` | `Etc/UTC` | Time zone. The nightly check runs at 03:00 |
+| `TZ` | `Etc/UTC` | Time zone. The nightly check runs at 03:00, and the hours for automatic fixing are read in it |
 | `PORT` | `3628` | Port inside the container |
 | `URL_BASE` | empty | Path prefix behind a reverse proxy, such as `/doctarr` |
 | `AUTH` | `login` | `none` turns the login off. Only for use behind a proxy that asks for a password itself |
@@ -387,7 +389,7 @@ The server is Bun, Fastify and `bun:sqlite`, with SQL written by hand. The dashb
 - The untracked list: a folder that isn't proven to be the app's lists nothing. Tracked files, hardlinks to them, subtitles, extras, new files and queued downloads are left out. A folder the app doesn't call unmapped is held back, a file tracked by either of two apps is tracked, and one silent app empties the list.
 - Download folders: each download is one item, and a category folder is opened. One hardlinked elsewhere is marked linked, one the size of a tracked file is marked imported, and a queued one is left out, along with any folder that holds it. With no connection, a missing folder, or a folder inside a library, nothing is listed. A removed download goes to the download folder's own bin.
 - Removing untracked things: a folder is renamed into its library's bin and comes back whole. A tracked film, a path outside every library, an item that changed and one an app picked up in the meantime are all left alone. Nothing moves while an app is silent. A thing isn't put back over something else, and is put back even when its folder has gone. A fix's original is put back from the same page. Deleting is for good, old removals are cleared, and a move cut short by a crash is settled at the next start.
-- Automatic fixing: an automatic folder starts nothing until its first three fixes have an OK, and an OK only starts the fixes that were shown. After the three, the rest and any new file are fixed unasked, one at a time. Three failures in a row, a file that still has the problem after its fix, and putting an unasked fix back each pause the rule. A file whose fix was put back is left alone, a restart in the middle of a trial doesn't start a fourth, a fix without room waits, and folders that ask or report are never touched.
+- Automatic fixing: an automatic folder starts nothing until its first three fixes have an OK, and an OK only starts the fixes that were shown. After the three, the rest and any new file are fixed unasked, one at a time. Three failures in a row, a file that still has the problem after its fix, and putting an unasked fix back each pause the rule. A file whose fix was put back is left alone, a restart in the middle of a trial doesn't start a fourth, a fix without room waits, and folders that ask or report are never touched. With hours set, nothing is started unasked outside them, a window past midnight works, and a trial you start still runs. The clock in those tests is one the test sets.
 - Notifications: a webhook, an ntfy topic and an email are sent with the real Shoutrrr program, to a local web server and a local mail server that keep what they are given. Twelve hundred problems, a fix and a failure become one message, each notifier gets only what it asked for, and a message waits while a scan is running. Passwords and addresses are never sent back, and an error doesn't repeat them.
 
 Checked by hand on the built image: running as a non-root user, a `docker kill` in the middle of a fix followed by a restart, static files and deep links with and without `URL_BASE`, and the arm64 build starting under emulation. Connections, the untracked list, a download folder, a removal and putting it back were run against Radarr 7.0.3 and Sonarr 4.0.20 in containers, with a handful of small files. For the login: `docker exec -it doctarr doctarr password` typed at a terminal, signing in over a LAN address with curl, and signing in with a browser on localhost with and without `URL_BASE`.
@@ -411,7 +413,7 @@ Not tested:
 
 ## Not yet
 
-Planned next: quiet hours for automatic fixing, choosing which problems a folder fixes by itself, bulk selection and saved views on the Issues page, and a command palette.
+Planned next: choosing which problems a folder fixes by itself, bulk selection and saved views on the Issues page, and a command palette.
 
 ## AI disclosure
 
