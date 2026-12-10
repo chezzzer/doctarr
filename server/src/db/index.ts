@@ -97,9 +97,21 @@ create table if not exists activity (
 );
 `
 
+// Radarr, Sonarr and the like, asked which files in a library they know about.
+const connections = `
+create table connections (
+  id integer primary key,
+  kind text not null,
+  name text not null,
+  url text not null,
+  key text not null,
+  created_at integer not null
+);
+`
+
 // Every change to the schema goes on the end of this list and is never edited afterwards.
 // A database runs each step once, in order, and keeps count of them in its user_version.
-const migrations = [first]
+const migrations = [first, connections]
 
 function migrate(db: Database) {
   const done = db.query<{ user_version: number }, []>("pragma user_version").get()!.user_version

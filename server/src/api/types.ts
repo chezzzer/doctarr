@@ -28,6 +28,27 @@ export type Initialize = {
 
 export type Account = { email: string }
 
+export type ConnectionKind = "radarr" | "sonarr"
+
+// The API key is never sent back. To change it, send a new one.
+export type Connection = { id: number; kind: ConnectionKind; name: string; url: string }
+
+export type ConnectionInput = { kind: ConnectionKind; name?: string; url: string; key?: string }
+
+// One of the other app's library folders, and where it was found here.
+export type ConnectionFolder = {
+  // The folder as the other app names it, and how many files it tracks there.
+  remote: string
+  tracked: number
+  // The local folder that holds the same files, and how many of them are in it. Left out when none was found.
+  local?: string
+  found?: number
+  // Set when that local folder is already a root folder.
+  rootFolderId?: number
+}
+
+export type ConnectionCheck = { app: string; version: string; titles: number; files: number; folders: ConnectionFolder[] }
+
 export type Settings = { recycleDays: number; allowHardlinks: boolean }
 
 export type Profile = { id: string; name: string; summary: string }
@@ -174,6 +195,7 @@ export type Events = {
   "job.swapped": { id: number }
   "job.failed": { id: number; error: string }
   "rootfolder.changed": { id: number }
+  "connection.changed": { id: number }
 }
 
 export type ServerEvent = { [K in keyof Events]: { type: K; data: Events[K] } }[keyof Events]

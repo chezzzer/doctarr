@@ -2,6 +2,9 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import type {
   Account,
   Activity,
+  Connection,
+  ConnectionCheck,
+  ConnectionInput,
   Directory,
   FixRequest,
   FixResponse,
@@ -38,6 +41,11 @@ export const browseQuery = (path?: string) =>
     queryKey: ["filesystem", path ?? ""],
     queryFn: () => api<Directory>(`/filesystem${path ? `?path=${encodeURIComponent(path)}` : ""}`),
   })
+
+export const connectionsQuery = queryOptions({ queryKey: ["connections"], queryFn: () => api<Connection[]>("/connection") })
+// The other app is asked at most every few minutes, so this stays as it is until something changes.
+export const connectionCheckQuery = (id: number) =>
+  queryOptions({ queryKey: ["connections", id], queryFn: () => api<ConnectionCheck>(`/connection/${id}/check`), retry: false, staleTime: 60_000 })
 
 const failed = (error: Error) => toast.error(error.message)
 
@@ -101,6 +109,37 @@ export function useRemoveRootFolder() {
   return useMutation({
     mutationFn: (id: number) => api<void>(`/rootfolder/${id}`, "DELETE"),
     onSuccess: () => client.invalidateQueries({ queryKey: ["rootfolders"] }),
+    onError: failed,
+  })
+}
+
+export const useTestConnection = () =>
+  useMutation({ mutationFn: (fields: ConnectionInput & { id?: number }) => api<ConnectionCheck>("/connection/test", "POST", fields) })
+
+export function useSaveConnection() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, kind, ...fields }: ConnectionInput & { id?: number }) =>
+      id === undefined ? api<Connection>("/connection", "POST", { kind, ...fields }) : api<Connection>(`/connection/${id}`, "PUT", fields),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["connections"] }),
+  })
+}
+
+export function useRemoveConnection() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api<void>(`/connection/${id}`, "DELETE"),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["connections"] }),
+    onError: failed,
+  })
+}
+
+// Asks the other app again now, instead of showing what it said a few minutes ago.
+export function useAskAgain() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api<ConnectionCheck>(`/connection/${id}/check?again=true`),
+    onSuccess: (check, id) => client.setQueryData(connectionCheckQuery(id).queryKey, check),
     onError: failed,
   })
 }

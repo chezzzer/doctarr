@@ -3,9 +3,11 @@ import type { Kind, Mode, RootFolder } from "@server/api/types.ts"
 import { ArrowsClockwiseIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react"
 import { useState } from "react"
 import { toast } from "sonner"
+import { Connections } from "@/components/connections"
 import { FolderBrowser } from "@/components/folder-browser"
 import { KindToggle } from "@/components/kind-toggle"
 import { ModePicker, ProfilePicker, modes } from "@/components/pickers"
+import { Section } from "@/components/section"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -183,18 +185,6 @@ function FolderRow({ folder, onEdit }: { folder: RootFolder; onEdit: () => void 
         </AlertDialog>
       </div>
     </li>
-  )
-}
-
-function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section>
-      <div className="flex min-h-7 items-center justify-between gap-3 border-b pb-2">
-        <h2 className="text-sm font-medium">{title}</h2>
-        {action}
-      </div>
-      {children}
-    </section>
   )
 }
 
@@ -426,6 +416,7 @@ export function Settings() {
           ))}
         </ul>
       </Section>
+      <Connections onAddFolder={(path, kind) => setDraft({ ...blank, path, kind })} />
       <Fixing />
       <AccountSection />
       <About />

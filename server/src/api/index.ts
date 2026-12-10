@@ -3,17 +3,44 @@ import { basename, dirname, join, resolve, sep } from "node:path"
 import type { FastifyInstance } from "fastify"
 import { z, ZodError } from "zod"
 import { BadCredentials, type Auth } from "../auth/index.ts"
+import { ConnectionError } from "../connections/arr.ts"
+import type { Connections } from "../connections/index.ts"
 import { rootById, roots, setSetting, setting, type Db } from "../db/index.ts"
 import type { Bus } from "../events/index.ts"
 import { Refused, type Jobs } from "../jobs/index.ts"
 import { profiles } from "../profiles/index.ts"
 import { rules } from "../rules/index.ts"
 import type { Scanner } from "../scanner/index.ts"
-import { browseQuery, command, fixRequest, idParams, issueChanges, limitQuery, rootFolderChanges, rootFolderInput, settingsChanges } from "./schemas.ts"
+import {
+  againQuery,
+  browseQuery,
+  command,
+  connectionChanges,
+  connectionInput,
+  connectionTest,
+  fixRequest,
+  idParams,
+  issueChanges,
+  limitQuery,
+  rootFolderChanges,
+  rootFolderInput,
+  settingsChanges,
+} from "./schemas.ts"
 import type { Directory, Settings, Status } from "./types.ts"
 import type { Views } from "./views.ts"
 
-type Deps = { db: Db; bus: Bus; scanner: Scanner; jobs: Jobs; views: Views; status: Status; auth: Auth; apiKey: string; configDir: string }
+type Deps = {
+  db: Db
+  bus: Bus
+  scanner: Scanner
+  jobs: Jobs
+  views: Views
+  connections: Connections
+  status: Status
+  auth: Auth
+  apiKey: string
+  configDir: string
+}
 
 class Invalid extends Error {}
 
@@ -22,10 +49,12 @@ const isDir = (path: string) => stat(path).then((info) => info.isDirectory(), ()
 const within = (child: string, parent: string) => child === parent || child.startsWith(parent === sep ? sep : parent + sep)
 const title = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, views, status, auth, apiKey, configDir }: Deps) {
+export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, views, connections, status, auth, apiKey, configDir }: Deps) {
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof Refused) return reply.code(409).send({ message: error.message })
-    if (error instanceof Invalid || error instanceof BadCredentials) return reply.code(400).send({ message: error.message })
+    if (error instanceof Invalid || error instanceof BadCredentials || error instanceof ConnectionError) {
+      return reply.code(400).send({ message: error.message })
+    }
     if (error instanceof ZodError) return reply.code(400).send({ message: error.issues[0]?.message ?? "That request is not valid" })
     const known = error as { statusCode?: number; message: string }
     if (known.statusCode && known.statusCode < 500) return reply.code(known.statusCode).send({ message: known.message })
@@ -134,6 +163,30 @@ export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, view
     db.run("delete from root_folders where id = ?", [root.id])
     bus.record("folder", `Removed the root folder ${root.name}. Its files were not touched.`)
     bus.emit("rootfolder.changed", { id: root.id })
+    return reply.code(204).send()
+  })
+
+  app.get("/connection", () => connections.list())
+  // Tries an address and key without saving them.
+  app.post("/connection/test", (request) => connections.test(connectionTest.parse(request.body)))
+  app.get("/connection/:id/check", (request) => connections.check(id(request), againQuery.parse(request.query).again))
+
+  app.post("/connection", async (request, reply) => {
+    const saved = await connections.add(connectionInput.parse(request.body))
+    bus.record("folder", `Connected ${saved.name}`)
+    bus.emit("connection.changed", { id: saved.id })
+    return reply.code(201).send(saved)
+  })
+
+  app.put("/connection/:id", async (request) => {
+    const saved = await connections.change(id(request), connectionChanges.parse(request.body))
+    bus.emit("connection.changed", { id: saved.id })
+    return saved
+  })
+
+  app.delete("/connection/:id", (request, reply) => {
+    connections.remove(id(request))
+    bus.emit("connection.changed", { id: id(request) })
     return reply.code(204).send()
   })
 

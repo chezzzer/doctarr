@@ -10,6 +10,7 @@ import { registerApi } from "./api/index.ts"
 import type { Initialize, Status } from "./api/types.ts"
 import { createViews } from "./api/views.ts"
 import { addressHeader, openAuth } from "./auth/index.ts"
+import { createConnections } from "./connections/index.ts"
 import type { Config } from "./config.ts"
 import { openDb, setSetting, setting } from "./db/index.ts"
 import { createBus } from "./events/index.ts"
@@ -58,6 +59,7 @@ export async function createApp(config: Config) {
   const scanner = createScanner({ db, bus, settleMs: config.settleMs, busy: (path) => jobs.busy(path), log: app.log })
   jobs = createJobs({ db, bus, scanner, options: config, log: app.log })
   const views = createViews({ db, scanner, jobs })
+  const connections = createConnections({ db })
 
   const status: Status = {
     version: config.version,
@@ -126,7 +128,7 @@ export async function createApp(config: Config) {
           api.addHook("onRequest", async (request, reply) => {
             if (!(await allowed(request))) return reply.code(401).send({ message: "Unauthorized" })
           })
-          registerApi(api, { db, bus, scanner, jobs, views, status, auth, apiKey, configDir: config.configDir })
+          registerApi(api, { db, bus, scanner, jobs, views, connections, status, auth, apiKey, configDir: config.configDir })
         },
         { prefix: "/api/v1" },
       )

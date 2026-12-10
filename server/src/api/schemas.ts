@@ -26,10 +26,21 @@ export const settingsChanges = z
   })
   .partial()
 
+const connectionFields = {
+  name: z.string().trim().max(60).optional(),
+  url: z.string().trim().regex(/^https?:\/\/[^\s/]+/i, "The address starts with http:// or https://"),
+  key: z.string().trim().max(200).optional(),
+}
+const connectionKind = z.enum(["radarr", "sonarr"], "Pick Radarr or Sonarr")
+export const connectionInput = z.object({ kind: connectionKind, ...connectionFields, key: z.string().trim().min(1, "Enter the API key").max(200) })
+export const connectionChanges = z.object(connectionFields).partial()
+export const connectionTest = z.object({ id: z.number().int().optional(), kind: connectionKind, ...connectionFields })
+
 export const fixRequest = z.union([z.object({ all: z.literal(true) }), z.object({ ids: z.array(z.number().int()).min(1) })], "Send the ids of the issues to fix")
 export const issueChanges = z.object({ status: z.enum(["open", "ignored"]) })
 export const command = z.object({ name: z.literal("RescanFolders", "Unknown command"), rootFolderId: z.number().int().optional() })
 
 export const idParams = z.object({ id: z.coerce.number().int() })
+export const againQuery = z.object({ again: z.stringbool().default(false) })
 export const browseQuery = z.object({ path: z.string().optional() })
 export const limitQuery = (fallback: number, most: number) => z.object({ limit: z.coerce.number().int().min(1).max(most).default(fallback) })
