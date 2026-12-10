@@ -30,6 +30,10 @@
     {
       "url": "https://webostv.developer.lge.com/develop/specifications/video-audio-230",
       "says": "DTS and DTS-HD are available in specific models only."
+    },
+    {
+      "url": "https://webostv.developer.lge.com/develop/specifications/video-audio-60",
+      "says": "webOS TV 6.0 lists DTS in MKV files and no Dolby TrueHD."
     }
   ]
 }
