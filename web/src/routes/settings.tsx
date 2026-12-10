@@ -366,7 +366,7 @@ function UntrackedSettings() {
           <DialogContent className="sm:max-w-xl">
             <DialogHeader>
               <DialogTitle>Add a download folder</DialogTitle>
-              <DialogDescription>Pick the folder finished downloads land in. If they are sorted into categories, add each category's folder.</DialogDescription>
+              <DialogDescription>Pick the folder finished downloads land in.</DialogDescription>
             </DialogHeader>
             <FolderBrowser
               taken={[...(folders ?? []).map((folder) => folder.path), ...downloads]}

@@ -308,6 +308,7 @@ export function Untracked() {
                 <TableCell className="pl-0 whitespace-normal">
                   <span className="block font-medium break-words">{row.name}</span>
                   <span className="block truncate text-muted-foreground">{row.where}</span>
+                  <span className="block text-muted-foreground md:hidden">{kinds[row.what]}</span>
                 </TableCell>
                 <TableCell className="hidden whitespace-normal md:table-cell">
                   {kinds[row.what]}

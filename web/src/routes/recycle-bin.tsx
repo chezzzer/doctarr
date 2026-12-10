@@ -215,6 +215,7 @@ export function RecycleBin() {
                   <TableCell className="pl-0 whitespace-normal">
                     <span className="block font-medium break-words">{item.name}</span>
                     <span className="block truncate text-muted-foreground">{folderOf(item.path)}</span>
+                    <span className="block text-muted-foreground sm:hidden">{item.expiresAt > now ? `Deleted in ${until(item.expiresAt)}` : "Deleted tonight"}</span>
                   </TableCell>
                   <TableCell className="hidden whitespace-normal md:table-cell">
                     {item.from === "fix" ? (
