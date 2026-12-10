@@ -192,7 +192,7 @@ export function createJobs({ db, bus, scanner, options, log }: Deps) {
     if (status === "done") bus.record("fixed", `Fixed ${basename(job.path)}`, refs)
     if (status === "failed") {
       bus.emit("job.failed", { id: job.id, error: result.error ?? "Unknown error" })
-      bus.record("failed", `Could not fix ${basename(job.path)}: ${result.error}`, refs)
+      bus.record("failed", `Couldn't fix ${basename(job.path)}. ${result.error}`, refs)
     }
     bus.emit("job.updated", { id: job.id, status, name: basename(job.path), original: result.ok ? "kept" : undefined })
     if (job.issue_id && job.root_id) bus.emit("issue.changed", { id: job.issue_id, rootFolderId: job.root_id })
@@ -227,7 +227,7 @@ export function createJobs({ db, bus, scanner, options, log }: Deps) {
     }
     db.run("update jobs set original = 'restored' where id = ?", [id])
     await scanner.refresh(job.path)
-    bus.record("restored", `Put back the original of ${basename(job.path)}`, { jobId: id, rootFolderId: job.root_id ?? undefined })
+    bus.record("restored", `Restored ${basename(job.path)}`, { jobId: id, rootFolderId: job.root_id ?? undefined })
     bus.emit("job.updated", { id, status: "done", name: basename(job.path), original: "restored" })
   }
 

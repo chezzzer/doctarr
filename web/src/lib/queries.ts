@@ -61,7 +61,7 @@ export function useSetIssueStatus() {
 export function useRestore() {
   return useMutation({
     mutationFn: (id: number) => api<JobDetail>(`/job/${id}/restore`, "POST"),
-    onSuccess: (job) => toast.success(`Put back the original of ${job.name}`),
+    onSuccess: (job) => toast.success(`Restored ${job.name}`),
     onError: failed,
   })
 }

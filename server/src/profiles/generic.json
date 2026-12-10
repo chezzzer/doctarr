@@ -2,7 +2,7 @@
   "id": "generic",
   "name": "Generic",
   "subject": "Most players",
-  "summary": "No device in particular. Trusts your player or media server with every common audio format and flags only what almost nothing can play.",
+  "summary": "No device in particular. Flags only audio that almost nothing plays.",
   "audio": {
     "playable": ["ac3", "eac3", "aac", "mp3", "mp2", "flac", "opus", "vorbis", "pcm", "dts", "truehd", "mlp", "alac"],
     "firstTrackOnly": false

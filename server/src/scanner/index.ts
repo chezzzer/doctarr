@@ -197,7 +197,7 @@ export function createScanner({ db, bus, settleMs, busy, log }: Deps) {
           )
           .get(rootId)!
         const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
-        bus.record("scan", `Scanned ${root.name}: ${count(paths.length, "file")}, ${count(issues, "issue")}`, { rootFolderId: rootId })
+        bus.record("scan", `Checked ${root.name}, ${count(paths.length, "file")}, ${count(issues, "issue")}`, { rootFolderId: rootId })
       } finally {
         scans.delete(rootId)
         progress(rootId)

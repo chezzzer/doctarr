@@ -28,7 +28,7 @@ export default function App() {
         {error ? (
           <>
             <p className="text-sm font-medium">Can't reach Doctarr</p>
-            <p className="text-muted-foreground">{error.message}. This page tries again by itself.</p>
+            <p className="text-muted-foreground">{error.message}. Trying again.</p>
           </>
         ) : (
           <Spinner className="size-5 text-muted-foreground" />

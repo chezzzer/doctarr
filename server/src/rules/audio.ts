@@ -96,7 +96,7 @@ const firstTrack: Rule = {
     }
     return {
       title: `${profile.subject} can't play this file's first audio track`,
-      detail: `The first audio track is ${what}. ${profile.subject} only play a file untouched when its first audio track is one they support. Otherwise the audio is converted while it plays, and that is where playback stalls.`,
+      detail: `The first audio track is ${what}, which ${profile.subject} can't play. The audio gets converted as the file plays, and that is where playback stalls.`,
     }
   },
 
@@ -121,7 +121,7 @@ const firstTrack: Rule = {
     const encode = { codec, bitrate, title, ...((source.channels ?? 0) > 6 && { channels: 6 }) }
     return {
       plan: { kind: "rewrite", streams: withAudio(probe, [{ source: source.index, default: true, encode }, ...rest(undefined)]) },
-      summary: `Add a ${name} ${layout(channels)} track made from the ${describe(source)} track and put it first. The original audio stays as the next track.`,
+      summary: `Add a ${name} ${layout(channels)} version of the ${describe(source)} track as the first track. The original audio stays.`,
     }
   },
 }
@@ -140,7 +140,7 @@ const defaultFlag: Rule = {
     if (!wrong) return
     return {
       title: `The default audio track is one ${profile.subject} can't play`,
-      detail: `The ${describe(wrong)} track is flagged as the default, so players choose it over the ${describe(playable[0]!)} track that would play untouched.`,
+      detail: `The default is the ${describe(wrong)} track, so players pick it over the ${describe(playable[0]!)} track that plays directly.`,
     }
   },
 
@@ -157,7 +157,7 @@ const defaultFlag: Rule = {
           ...cleared.map((s) => ({ source: s.index, default: false, forced: false })),
         ],
       },
-      summary: `Make the ${describe(target)} track the default. Only the flags change, the file is not rewritten.`,
+      summary: `Make the ${describe(target)} track the default. The file is not rewritten.`,
     }
   },
 }

@@ -73,7 +73,7 @@ export function connect(client: QueryClient, open: (path: string) => void) {
               label: "Undo",
               onClick: () =>
                 api(`/job/${id}/restore`, "POST").then(
-                  () => toast.success(`Put back the original of ${name}`),
+                  () => toast.success(`Restored ${name}`),
                   (error: Error) => toast.error(error.message),
                 ),
             },
@@ -89,7 +89,7 @@ export function connect(client: QueryClient, open: (path: string) => void) {
         break
       }
       case "job.failed":
-        toast.error(`Could not fix the file`, {
+        toast.error("Fix failed", {
           description: event.data.error,
           action: { label: "See why", onClick: () => open(`/activity?job=${event.data.id}`) },
         })

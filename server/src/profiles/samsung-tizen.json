@@ -2,7 +2,7 @@
   "id": "samsung-tizen",
   "name": "Samsung TV",
   "subject": "Samsung TVs",
-  "summary": "Samsung smart TVs (Tizen). They cannot decode TrueHD or DTS, and only play a file untouched when its first audio track is one they support.",
+  "summary": "Tizen smart TVs. No TrueHD or DTS, and the first audio track has to be one the TV plays.",
   "audio": {
     "playable": ["ac3", "eac3", "aac", "mp3", "mp2", "flac", "opus", "vorbis", "pcm"],
     "firstTrackOnly": true
