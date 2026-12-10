@@ -1,30 +1,19 @@
 import { useQuery } from "@tanstack/react-query"
-import type { Activity, Overview as OverviewData, RootFolder } from "@server/api/types.ts"
-import {
-  ArrowCounterClockwiseIcon,
-  CheckCircleIcon,
-  FolderIcon,
-  MagnifyingGlassIcon,
-  SealCheckIcon,
-  WarningIcon,
-  WrenchIcon,
-  XCircleIcon,
-} from "@phosphor-icons/react"
+import type { Activity, Overview as OverviewData, RootFolder, Severity } from "@server/api/types.ts"
 import { useState } from "react"
 import { Link } from "react-router"
 import { FixAllDialog } from "@/components/fix-dialog"
-import { HealthRing } from "@/components/health-ring"
-import { SeverityIcon } from "@/components/severity"
-import { Badge } from "@/components/ui/badge"
+import { Meter, Pip, type Tone } from "@/components/meter"
+import { SeverityPip, severityTones } from "@/components/severity"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { about, ago, bytes, count } from "@/lib/format"
 import { useNow } from "@/lib/now"
 import { activityQuery, overviewQuery, profilesQuery, queueQuery } from "@/lib/queries"
-import { cn } from "@/lib/utils"
 
 const problems = (folder: RootFolder) => folder.files - folder.healthy
+
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 // The one thing to do next, or the news that there is nothing to do.
 function Headline({ overview }: { overview: OverviewData }) {
@@ -36,178 +25,170 @@ function Headline({ overview }: { overview: OverviewData }) {
   const { fixable, recycle } = overview
   const { data: queue = [] } = useQuery(queueQuery)
 
+  let title: string
+  let note: string | undefined
+  let action: React.ReactNode
+
   if (fixable.count > 0) {
-    return (
-      <Card className="bg-primary/5 ring-primary/25">
-        <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-base font-semibold tracking-tight">{count(fixable.count, "file")} can be fixed</h2>
-            <p className="mt-1 max-w-prose text-muted-foreground">
-              Takes {about(fixable.seconds)}, one file at a time. Every original is kept for {recycle.days} days, so each fix can be undone.
-            </p>
-          </div>
-          <Button size="lg" className="shrink-0" onClick={() => setConfirming(true)}>
-            <WrenchIcon data-icon="inline-start" />
-            Fix {count(fixable.count, "file")}
-          </Button>
-        </CardContent>
-        <FixAllDialog overview={overview} open={confirming} onOpenChange={setConfirming} />
-      </Card>
+    title = `${count(fixable.count, "file")} can be fixed`
+    note = `${sentence(about(fixable.seconds))}. Originals kept ${count(recycle.days, "day")}.`
+    action = (
+      <Button size="lg" onClick={() => setConfirming(true)}>
+        Fix {count(fixable.count, "file")}
+      </Button>
     )
-  }
-
-  if (queue.length > 0) {
-    return (
-      <Card>
-        <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-base font-semibold tracking-tight">Fixing {count(queue.length, "file")}</h2>
-            <p className="mt-1 max-w-prose text-muted-foreground">One at a time. Each new file is checked against its original before it is swapped in.</p>
-          </div>
-          <Button size="lg" variant="outline" className="shrink-0" nativeButton={false} render={<Link to="/activity" />}>
-            Watch progress
-          </Button>
-        </CardContent>
-      </Card>
+  } else if (queue.length > 0) {
+    title = `Fixing ${count(queue.length, "file")}`
+    action = (
+      <Button size="lg" variant="outline" nativeButton={false} render={<Link to="/activity" />}>
+        Open Activity
+      </Button>
     )
-  }
-
-  if (withProblems > 0) {
-    return (
-      <Card>
-        <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-base font-semibold tracking-tight">{count(withProblems, "file")} {withProblems === 1 ? "needs" : "need"} a look</h2>
-            <p className="mt-1 max-w-prose text-muted-foreground">None of them can be fixed automatically right now. Open each one to see why.</p>
-          </div>
-          <Button size="lg" variant="outline" className="shrink-0" nativeButton={false} render={<Link to="/issues" />}>
-            See issues
-          </Button>
-        </CardContent>
-      </Card>
+  } else if (withProblems > 0) {
+    title = `${count(withProblems, "file")} ${withProblems === 1 ? "needs" : "need"} a look`
+    note = "No automatic fix for these."
+    action = (
+      <Button size="lg" variant="outline" nativeButton={false} render={<Link to="/issues" />}>
+        See issues
+      </Button>
     )
+  } else if (scanning) {
+    title = "Checking your library"
+  } else if (files) {
+    title = "Everything plays"
+    note = `${count(files, "file")} checked.`
+  } else {
+    title = "No media files yet"
+    note = "Files are checked as they arrive."
   }
 
   return (
-    <Card>
-      <CardContent className="flex items-center gap-3">
-        {scanning ? <MagnifyingGlassIcon className="size-6 shrink-0 text-primary dark:text-sidebar-primary" /> : <SealCheckIcon weight="fill" className="size-6 shrink-0 text-success" />}
-        <div>
-          <h2 className="text-base font-semibold tracking-tight">{scanning ? "Checking your library" : files ? "Everything plays" : "No media files yet"}</h2>
-          <p className="mt-0.5 text-muted-foreground">
-            {scanning
-              ? "Problems show up here as they are found."
-              : files
-                ? `No problems in ${count(files, "file")}. New files are checked as they arrive.`
-                : "Doctarr checks files as they arrive in your root folders."}
-          </p>
-        </div>
-      </CardContent>
-    </Card>
+    <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+        {note && <p className="mt-1 text-muted-foreground">{note}</p>}
+      </div>
+      {action && <div className="shrink-0">{action}</div>}
+      {fixable.count > 0 && <FixAllDialog overview={overview} open={confirming} onOpenChange={setConfirming} />}
+    </header>
   )
 }
 
-function FolderCard({ folder }: { folder: RootFolder }) {
-  useNow()
+const found: Record<Severity, (n: number) => string> = {
+  error: (n) => `${n.toLocaleString()} won't play as is`,
+  warning: (n) => `${n.toLocaleString()} worth fixing`,
+  info: (n) => count(n, "note"),
+}
+
+// One root folder as a scale: ticks marked for each share of its files, green for the ones with nothing wrong.
+// While a scan runs the scale shows the scan instead.
+function Library({ folder }: { folder: RootFolder }) {
   const { data: profiles } = useQuery(profilesQuery)
   const device = profiles?.find((profile) => profile.id === folder.profile)?.name
-  const share = folder.scan ? (folder.scan.total ? folder.scan.done / folder.scan.total : 0) : folder.files ? folder.healthy / folder.files : 0
-  const percent = Math.floor(share * 100)
-  const bad = problems(folder)
+  const issues = folder.issues.error + folder.issues.warning + folder.issues.info
+  // Issues are counted one per problem and files one per file, so the affected files are split the way their issues divide.
+  const affected = folder.files - folder.healthy - folder.unreadable
+  const split = (severity: Severity) => (issues ? (affected * folder.issues[severity]) / issues : 0)
+  const parts: { tone: Tone; count: number }[] = folder.scan
+    ? [{ tone: "busy", count: folder.scan.done }]
+    : [
+        { tone: "good", count: folder.healthy },
+        { tone: "note", count: split("info") + folder.unreadable },
+        { tone: "warning", count: split("warning") },
+        { tone: "bad", count: split("error") },
+      ]
+  const [done, total] = folder.scan ? [folder.scan.done, folder.scan.total] : [folder.healthy, folder.files]
+  const what = folder.scan ? "checked" : "healthy"
 
   return (
-    <Card>
-      <CardContent className="flex items-center gap-4">
-        <HealthRing value={share} scanning={!!folder.scan}>
-          <span className="text-lg leading-none font-semibold tabular-nums">{folder.files || folder.scan ? `${percent}%` : "–"}</span>
-          <span className="mt-1 text-[0.625rem] text-muted-foreground">{folder.scan ? "scanned" : "healthy"}</span>
-        </HealthRing>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 className="truncate text-sm font-medium">{folder.name}</h3>
-            {folder.mode === "report" && <Badge variant="outline">Report only</Badge>}
-          </div>
-          <p className="truncate font-mono text-[0.6875rem] text-muted-foreground">{folder.path}</p>
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-8 gap-y-3 py-5 md:grid-cols-[10rem_minmax(0,1fr)_6rem]">
+      <div className="min-w-0">
+        <h2 className="truncate text-sm font-medium">{folder.name}</h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          {device}
+          {folder.mode === "report" && ", report only"}
+        </p>
+      </div>
+      <div className="col-span-2 row-start-2 min-w-0 md:col-span-1 md:row-start-auto">
+        <Meter
+          parts={parts}
+          total={total}
+          label={`${done.toLocaleString()} of ${count(total, "file")} ${what}`}
+        />
+        <p className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted-foreground empty:hidden">
           {folder.accessible ? (
             <>
-              <p className="mt-2">
-                {folder.scan
-                  ? `Checked ${folder.scan.done.toLocaleString()} of ${count(folder.scan.total, "file")}`
-                  : bad
-                    ? `${count(bad, "file")} of ${folder.files.toLocaleString()} with problems`
-                    : count(folder.files, "file")}
-              </p>
-              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
-                {(["error", "warning", "info"] as const).map(
-                  (severity) =>
-                    folder.issues[severity] > 0 && (
-                      <Link key={severity} to={`/issues?folder=${folder.id}&severity=${severity}`} className="inline-flex items-center gap-1 hover:text-foreground">
-                        <SeverityIcon severity={severity} className="size-3.5" />
-                        <span className="tabular-nums">{folder.issues[severity].toLocaleString()}</span>
-                      </Link>
-                    ),
-                )}
-                {folder.unreadable > 0 && <span>{count(folder.unreadable, "file")} unreadable</span>}
-                <span>{[device, !folder.scan && folder.scannedAt && `checked ${ago(folder.scannedAt)}`].filter(Boolean).join(", ")}</span>
-              </div>
+              {(["error", "warning", "info"] as const).map(
+                (severity) =>
+                  folder.issues[severity] > 0 && (
+                    <Link key={severity} to={`/issues?folder=${folder.id}&severity=${severity}`} className="inline-flex items-center gap-2 hover:text-foreground">
+                      <Pip tone={severityTones[severity]} />
+                      {found[severity](folder.issues[severity])}
+                    </Link>
+                  ),
+              )}
+              {folder.unreadable > 0 && (
+                <span className="inline-flex items-center gap-2">
+                  <Pip tone="note" />
+                  {folder.unreadable.toLocaleString()} unreadable
+                </span>
+              )}
             </>
           ) : (
-            <p className="mt-2 flex items-start gap-1.5 text-warning">
-              <WarningIcon weight="fill" className="mt-0.5 size-3.5 shrink-0" />
-              This folder can't be reached. Nothing is changed until it is back.
-            </p>
+            <span className="inline-flex items-center gap-2 text-foreground">
+              <Pip tone="warning" />
+              Can't be reached. Nothing changes until it's back.
+            </span>
           )}
-        </div>
-      </CardContent>
-    </Card>
+        </p>
+      </div>
+      <p className="text-right">
+        <span className="block text-xl leading-5 font-semibold tracking-tight tabular-nums">
+          {done.toLocaleString()}
+          {total > 0 && <span className="font-normal text-muted-foreground"> / {total.toLocaleString()}</span>}
+        </span>
+        <span className="mt-0.5 block text-xs text-muted-foreground">{what}</span>
+      </p>
+    </li>
   )
 }
 
-const activityIcons: Record<Activity["kind"], React.ReactNode> = {
-  scan: <MagnifyingGlassIcon className="size-4 text-muted-foreground" />,
-  fixed: <CheckCircleIcon weight="fill" className="size-4 text-success" />,
-  failed: <XCircleIcon weight="fill" className="size-4 text-destructive" />,
-  restored: <ArrowCounterClockwiseIcon className="size-4 text-muted-foreground" />,
-  confirmed: <SealCheckIcon className="size-4 text-muted-foreground" />,
-  folder: <FolderIcon className="size-4 text-muted-foreground" />,
-  warning: <WarningIcon weight="fill" className="size-4 text-warning" />,
-}
+const activityTones: Partial<Record<Activity["kind"], Tone>> = { fixed: "good", failed: "bad", warning: "warning" }
 
-function Feed() {
+function Recent({ fixed }: { fixed: number }) {
   useNow()
   const { data } = useQuery(activityQuery)
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Recent activity</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {!data && <Skeleton className="h-24 w-full" />}
-        {data?.length === 0 && <p className="text-muted-foreground">Nothing has happened yet.</p>}
-        <ul className="flex flex-col gap-3">
-          {data?.map((entry) => {
-            const body = (
-              <>
-                <span className="mt-0.5 shrink-0">{activityIcons[entry.kind]}</span>
-                <span className="min-w-0 flex-1 break-words">{entry.message}</span>
-                <span className="shrink-0 text-muted-foreground tabular-nums">{ago(entry.at)}</span>
-              </>
-            )
-            return (
-              <li key={entry.id}>
-                {entry.jobId ? (
-                  <Link to={`/activity?job=${entry.jobId}`} className="flex items-start gap-2.5 rounded-sm hover:underline focus-visible:underline focus-visible:outline-none">
-                    {body}
-                  </Link>
-                ) : (
-                  <div className="flex items-start gap-2.5">{body}</div>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-      </CardContent>
-    </Card>
+    <section>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-xs font-medium text-muted-foreground">Recent</h2>
+        {fixed > 0 && <span className="text-xs text-muted-foreground">{count(fixed, "file")} fixed so far</span>}
+      </div>
+      {!data && <Skeleton className="mt-3 h-24 w-full" />}
+      {data?.length === 0 && <p className="mt-3 text-muted-foreground">Nothing yet.</p>}
+      <ul className="mt-2 divide-y">
+        {data?.slice(0, 7).map((entry) => {
+          const body = (
+            <>
+              <Pip tone={activityTones[entry.kind]} />
+              <span className="min-w-0 flex-1 truncate">{entry.message}</span>
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{ago(entry.at)}</span>
+            </>
+          )
+          return (
+            <li key={entry.id}>
+              {entry.jobId ? (
+                <Link to={`/activity?job=${entry.jobId}`} className="flex items-center gap-3 py-2.5 hover:text-foreground focus-visible:underline focus-visible:outline-none">
+                  {body}
+                </Link>
+              ) : (
+                <div className="flex items-center gap-3 py-2.5">{body}</div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 
@@ -216,83 +197,73 @@ export function Overview() {
 
   if (!overview) {
     return (
-      <div className="mx-auto flex max-w-6xl flex-col gap-6">
+      <div className="flex flex-col gap-10">
+        <Skeleton className="h-16 w-96 max-w-full" />
         <Skeleton className="h-24 w-full" />
-        <div className="grid gap-4 md:grid-cols-2">
-          <Skeleton className="h-32" />
-          <Skeleton className="h-32" />
-        </div>
+        <Skeleton className="h-24 w-full" />
       </div>
     )
   }
 
   const { rules, recycle, fixed } = overview
-  const found = rules.filter((rule) => rule.count > 0)
+  const seen = rules.filter((rule) => rule.count > 0)
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+    <div className="flex flex-col gap-8">
       <Headline overview={overview} />
 
-      <section className={cn("grid gap-4", overview.rootFolders.length > 1 && "md:grid-cols-2")}>
+      <ul className="divide-y border-y">
         {overview.rootFolders.map((folder) => (
-          <FolderCard key={folder.id} folder={folder} />
+          <Library key={folder.id} folder={folder} />
         ))}
-      </section>
+      </ul>
 
-      {found.length > 0 && (
-        <section>
-          <h2 className="mb-3 text-sm font-medium">What was found</h2>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {found.map((rule) => (
-              <Link key={rule.id} to={`/issues?rule=${rule.id}`} className="group rounded-lg focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none">
-                <Card size="sm" className="h-full transition-colors group-hover:bg-muted/50">
-                  <CardContent>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-2xl leading-none font-semibold tabular-nums">{rule.count.toLocaleString()}</span>
-                      <SeverityIcon severity={rule.severity} />
-                    </div>
-                    <h3 className="mt-2 font-medium">{rule.name}</h3>
-                    {rule.fixable > 0 && (
-                      <p className="mt-0.5 text-muted-foreground">
-                        {rule.fixable === rule.count ? "All can be fixed" : `${rule.fixable.toLocaleString()} can be fixed`}
-                      </p>
-                    )}
-                  </CardContent>
-                </Card>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
+      <div className="grid grid-cols-1 items-start gap-x-16 gap-y-8 lg:grid-cols-2">
+        <div className="flex flex-col gap-8">
+          {seen.length > 0 && (
+            <section>
+              <h2 className="text-xs font-medium text-muted-foreground">Problems</h2>
+              <ul className="mt-2 divide-y">
+                {seen.map((rule) => (
+                  <li key={rule.id}>
+                    <Link to={`/issues?rule=${rule.id}`} className="group flex items-center gap-3 py-2.5 focus-visible:outline-none">
+                      <SeverityPip severity={rule.severity} />
+                      <span className="min-w-0 flex-1 truncate group-hover:underline group-focus-visible:underline">{rule.name}</span>
+                      {rule.fixable > 0 && (
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          {rule.fixable === rule.count ? "all fixable" : `${rule.fixable.toLocaleString()} fixable`}
+                        </span>
+                      )}
+                      <span className="w-8 shrink-0 text-right font-medium tabular-nums">{rule.count.toLocaleString()}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
-      <section className="grid items-start gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <Feed />
-        </div>
-        <Card>
-          <CardHeader>
-            <CardTitle>Recycling Bin</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-2">
+          <section>
+            <h2 className="text-xs font-medium text-muted-foreground">Recycling Bin</h2>
             {recycle.count ? (
-              <>
+              <div className="mt-3 flex items-end justify-between gap-4">
                 <p>
-                  <span className="text-2xl leading-none font-semibold tabular-nums">{bytes(recycle.bytes)}</span>
+                  <span className="block text-xl font-semibold tracking-tight tabular-nums">{bytes(recycle.bytes)}</span>
+                  <span className="mt-1 block text-xs text-muted-foreground">
+                    {count(recycle.count, "original")}, each cleared after {count(recycle.days, "day")}
+                  </span>
                 </p>
-                <p className="text-muted-foreground">
-                  {count(recycle.count, "original")} kept in case a fix needs undoing. Each is cleared {recycle.days} days after its fix.
-                </p>
-                <Button variant="outline" className="mt-1 self-start" nativeButton={false} render={<Link to="/activity" />}>
+                <Button variant="outline" nativeButton={false} render={<Link to="/activity" />}>
                   Review fixes
                 </Button>
-              </>
+              </div>
             ) : (
-              <p className="text-muted-foreground">Empty. When a file is fixed, its original waits here for {recycle.days} days.</p>
+              <p className="mt-3 text-muted-foreground">Empty. An original waits here {count(recycle.days, "day")} after its fix.</p>
             )}
-            {fixed > 0 && <p className="text-muted-foreground">{count(fixed, "file")} fixed so far.</p>}
-          </CardContent>
-        </Card>
-      </section>
+          </section>
+        </div>
+
+        <Recent fixed={fixed} />
+      </div>
     </div>
   )
 }

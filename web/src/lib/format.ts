@@ -5,7 +5,14 @@ export const bytes = (value: number) => prettyBytes(value, { maximumFractionDigi
 
 export const speed = (bytesPerSecond: number) => `${prettyBytes(bytesPerSecond, { maximumFractionDigits: 0 })}/s`
 
-export const ago = (at: number) => (Date.now() - at < 60_000 ? "just now" : formatDistanceToNowStrict(at, { addSuffix: true }))
+// How long ago, short enough for the end of a row: "just now", "33 min ago", "5 h ago", "3 d ago".
+export function ago(at: number) {
+  const minutes = Math.floor((Date.now() - at) / 60_000)
+  if (minutes < 1) return "just now"
+  if (minutes < 60) return `${minutes} min ago`
+  if (minutes < 60 * 24) return `${Math.floor(minutes / 60)} h ago`
+  return `${Math.floor(minutes / (60 * 24))} d ago`
+}
 
 export const until = (at: number) => formatDistanceToNowStrict(at)
 
