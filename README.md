@@ -156,7 +156,7 @@ Other safeguards:
 | `TZ` | `Etc/UTC` | Time zone. The nightly check runs at 03:00 |
 | `PORT` | `3628` | Port inside the container |
 | `URL_BASE` | empty | Path prefix behind a reverse proxy, such as `/doctarr` |
-| `SETTLE_SECONDS` | `300` | How long a file must go unchanged before it is checked |
+| `SETTLE_SECONDS` | `300` | How long a file must go unchanged before it is checked. A day at most |
 | `FFMPEG_THREADS` | `2` | Threads ffmpeg may use |
 | `FFMPEG_MEMORY_MB` | `1024` | Memory at which a running ffmpeg is stopped |
 
