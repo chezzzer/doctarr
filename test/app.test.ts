@@ -243,6 +243,24 @@ test("the dashboard is served under a URL base, with deep links and API errors k
     const missing = await get("/doctarr/api/v1/nothing")
     expect(missing.status).toBe(404)
     expect(missing.headers.get("content-type")).toContain("application/json")
+
+    // What a phone reads to put Doctarr on its home screen. It is fetched without the login, and every address in it
+    // has to be relative, or it would point outside the URL base.
+    const shipped = join(import.meta.dir, "../web/public")
+    await copyFile(join(shipped, "manifest.webmanifest"), join(web, "manifest.webmanifest"))
+    const manifest = await fetch(`${origin}/doctarr/manifest.webmanifest`)
+    expect(manifest.status).toBe(200)
+    expect(manifest.headers.get("content-type")).toContain("application/manifest+json")
+    const app = (await manifest.json()) as { start_url: string; scope: string; display: string; icons: { src: string; sizes: string }[] }
+    expect(app).toMatchObject({ start_url: ".", scope: ".", display: "standalone" })
+    expect(app.icons.map((icon) => icon.sizes)).toEqual(["192x192", "512x512", "512x512"])
+    for (const icon of app.icons) {
+      expect(icon.src).not.toMatch(/^\/|:/)
+      expect(await Bun.file(join(shipped, icon.src)).exists()).toBe(true)
+    }
+    const page = await Bun.file(join(import.meta.dir, "../web/index.html")).text()
+    expect(page).toContain('<link rel="manifest" href="manifest.webmanifest" />')
+    expect(page).toContain('<link rel="apple-touch-icon" href="apple-touch-icon.png" />')
   } finally {
     await based.stop()
   }

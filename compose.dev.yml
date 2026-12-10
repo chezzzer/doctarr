@@ -13,6 +13,8 @@ services:
     volumes:
       - ./server/src:/app/server/src:ro
       - ./test:/app/test:ro
+      - ./web/index.html:/app/web/index.html:ro
+      - ./web/public:/app/web/public:ro
       - scratch:/scratch
     tmpfs:
       - /tinyfs:size=24m
