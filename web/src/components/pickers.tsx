@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import type { Language, Mode } from "@server/api/types.ts"
-import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox"
+import { Button } from "@/components/ui/button"
+import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger, ComboboxValue } from "@/components/ui/combobox"
 import { Field, FieldContent, FieldDescription, FieldLabel, FieldTitle } from "@/components/ui/field"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { languagesQuery, profilesQuery } from "@/lib/queries"
@@ -45,10 +46,10 @@ export function ModePicker({ value, onChange }: { value: Mode; onChange: (value:
   return <Cards name="mode" options={modes} value={value} onChange={(next) => onChange(next as Mode)} />
 }
 
-// A language is found by its name or by any of its codes, so "fr", "fre" and "fra" all find French.
+// A language is found by the start of its name or of any of its codes, so "fr", "fre" and "fra" all find French and not Afrikaans.
 const matches = (language: Language, query: string) => {
   const typed = query.trim().toLowerCase()
-  return language.name.toLowerCase().includes(typed) || [language.code, ...language.also].some((code) => code.startsWith(typed))
+  return [language.name.toLowerCase(), language.code, ...language.also].some((known) => known.startsWith(typed))
 }
 
 export function LanguagePicker({ id, value, onChange }: { id: string; value: string; onChange: (code: string) => void }) {
@@ -65,8 +66,11 @@ export function LanguagePicker({ id, value, onChange }: { id: string; value: str
       filter={matches}
       autoHighlight
     >
-      <ComboboxInput id={id} className="max-w-56" />
+      <ComboboxTrigger id={id} render={<Button variant="outline" className="max-w-56 justify-between font-normal" />}>
+        <ComboboxValue />
+      </ComboboxTrigger>
       <ComboboxContent>
+        <ComboboxInput showTrigger={false} placeholder="Search" aria-label="Search languages" />
         <ComboboxEmpty>No language by that name</ComboboxEmpty>
         <ComboboxList>
           {(language: Language) => (
