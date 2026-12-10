@@ -97,6 +97,14 @@ App Store, Custom Install, Import, then paste [docker-compose.yml](docker-compos
 
 Image tags: `0.2.0` is this release, `0.2` follows its patch releases, `latest` is the newest release, and `main` is the newest commit.
 
+### Upgrading from 0.1.0
+
+- Change the image tag to `0.2.0` and the port mapping to `3628:3628`. Version 0.1.0 listened on 8787. Set `PORT=8787` instead if you want to keep the old port.
+- Start the container, then run `docker exec -it doctarr doctarr password`. 0.1.0 had no login, and nobody can sign in until that command has made the account.
+- Your root folders, issues, history and API key are kept. The database in `/config` is brought up to date when the container starts.
+- For the Untracked page, connect Radarr and Sonarr under Settings, Connections. Mount your download folder as well if you want leftover downloads listed.
+- Set `TZ` to your time zone before you give automatic fixing its hours.
+
 ## Signing in
 
 The dashboard has one account. It is made on the machine Doctarr runs on, never from the browser:
