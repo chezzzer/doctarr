@@ -36,7 +36,13 @@ const known: [RegExp, string][] = [
   [/\b401\b|\b403\b|unauthorized|forbidden/i, "It was refused. Check the token or the address."],
   [/\b404\b/i, "Nothing was found at that address."],
 ]
-const plain = (said: string) => known.find(([pattern]) => pattern.test(said))?.[1] ?? said
+
+function plain(said: string) {
+  const usual = known.find(([pattern]) => pattern.test(said))?.[1]
+  if (usual) return usual
+  const status = /status code:? (\d{3}[\w ]*)/i.exec(said)?.[1]
+  return status ? `The server answered ${status.trim()}.` : said
+}
 
 // Hands a message to the shoutrrr program. The address goes in through the environment and the text through stdin,
 // so a password in the address is never on a command line that other processes can read.
@@ -146,13 +152,21 @@ export function createNotifications({ db, bus, scanner, log, send = shoutrrr, qu
       section("Fixed", listed(batch.fixed), `Each original is kept for ${count(setting(db, "recycleDays", 14), "day")}.`)
     }
     if (events.includes("problems") && batch.issues.size) {
-      const marks = [...batch.issues].map(() => "?").join(", ")
-      const found = db
-        .query<{ title: string; path: string; folder: string }, number[]>(
-          `select i.title, f.path, r.name as folder from issues i join files f on f.id = i.file_id join root_folders r on r.id = f.root_id
-           where i.id in (${marks}) order by r.name, f.path`,
+      // A first scan of a big library can find tens of thousands, more than one query takes as values.
+      const ids = [...batch.issues]
+      const found: { title: string; path: string; folder: string }[] = []
+      for (let from = 0; from < ids.length; from += 500) {
+        const some = ids.slice(from, from + 500)
+        found.push(
+          ...db
+            .query<{ title: string; path: string; folder: string }, number[]>(
+              `select i.title, f.path, r.name as folder from issues i join files f on f.id = i.file_id join root_folders r on r.id = f.root_id
+               where i.id in (${some.map(() => "?").join(", ")})`,
+            )
+            .all(...some),
         )
-        .all(...batch.issues)
+      }
+      found.sort((a, b) => a.folder.localeCompare(b.folder) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
       if (found.length) {
         headline.push(count(found.length, "new problem"))
         const folders = [...new Set(found.map((issue) => issue.folder))]
@@ -185,13 +199,16 @@ export function createNotifications({ db, bus, scanner, log, send = shoutrrr, qu
     timer = undefined
     const batch = pending
     pending = nothing()
-    sending = sending.then(async () => {
-      for (const found of rows()) {
-        if (!found.enabled) continue
-        const message = compose(batch, JSON.parse(found.events) as NotifyEvent[])
-        if (message) await deliver(found, message)
-      }
-    })
+    // One message that can't be put together must not stop the ones after it.
+    sending = sending
+      .then(async () => {
+        for (const found of rows()) {
+          if (!found.enabled) continue
+          const message = compose(batch, JSON.parse(found.events) as NotifyEvent[])
+          if (message) await deliver(found, message)
+        }
+      })
+      .catch((error) => log.error(error))
     return sending
   }
 

@@ -122,26 +122,30 @@ test("what happened is sent as one message, with only what each notifier asked f
     notifications.add({ name: "Off", service: "webhook", fields: { url: `${hook.url}/off` }, events: ["fixed"], enabled: false })
 
     db.run("insert into root_folders (id, path, name, kind, profile, mode, language, created_at) values (1, '/media/movies', 'Movies', 'movies', 'generic', 'report', 'eng', 1)")
-    for (let file = 1; file <= 13; file++) {
-      db.run("insert into files (id, root_id, path, size, mtime, scanned_at) values (?, 1, ?, 1, 1, 1)", [file, `/media/movies/Film ${file}/Film ${file}.mkv`])
-      db.run("insert into issues (id, file_id, rule, severity, title, detail, data, fixable, created_at) values (?, ?, 'audio-first-track-incompatible', 'error', ?, '', '{}', 1, 1)", [
-        file,
-        file,
-        "Your TV can't play this file's first audio track",
-      ])
-      bus.emit("issue.created", { id: file, rootFolderId: 1, rule: "audio-first-track-incompatible", path: `/media/movies/Film ${file}/Film ${file}.mkv` })
-    }
+    // More than one query takes as values, as a first scan of a big library would find.
+    const many = 1200
+    db.transaction(() => {
+      for (let file = 1; file <= many; file++) {
+        db.run("insert into files (id, root_id, path, size, mtime, scanned_at) values (?, 1, ?, 1, 1, 1)", [file, `/media/movies/Film ${file}/Film ${file}.mkv`])
+        db.run("insert into issues (id, file_id, rule, severity, title, detail, data, fixable, created_at) values (?, ?, 'audio-first-track-incompatible', 'error', ?, '', '{}', 1, 1)", [
+          file,
+          file,
+          "Your TV can't play this file's first audio track",
+        ])
+      }
+    })()
+    for (let file = 1; file <= many; file++) bus.emit("issue.created", { id: file, rootFolderId: 1, rule: "audio-first-track-incompatible", path: `/media/movies/Film ${file}/Film ${file}.mkv` })
     // One of them was dealt with before the message went out.
     db.run("delete from issues where id = 13")
     bus.record("fixed", "Fixed Quiet Machines (2022).mkv")
     bus.record("failed", "Couldn't fix Winter Signal (2020).mkv. The new file didn't pass its checks.")
-    bus.record("scan", "Checked Movies, 13 files, 13 issues")
+    bus.record("scan", `Checked Movies, ${many} files, ${many} issues`)
     expect(hook.hits).toEqual([])
 
     await notifications.flush()
     expect(hook.hits.map((hit) => hit.path).sort()).toEqual(["/everything?key=sekrit-key-1", "/failures"])
     const [all, failures] = hook.hits.sort((a, b) => a.path.localeCompare(b.path)).map((hit) => JSON.parse(hit.body) as { title: string; message: string })
-    expect(all!.title).toBe("Doctarr: 1 fix failed, 1 file fixed, 12 new problems")
+    expect(all!.title).toBe("Doctarr: 1 fix failed, 1 file fixed, 1,199 new problems")
     expect(all!.message).toBe(
       [
         "Failed",
@@ -153,8 +157,8 @@ test("what happened is sent as one message, with only what each notifier asked f
         "",
         "New problems",
         "In Movies",
-        ...[1, 10, 11, 12, 2, 3, 4, 5, 6, 7].map((file) => `  Film ${file}.mkv: Your TV can't play this file's first audio track`),
-        "  and 2 more",
+        ...[1, 10, 100, 1000, 1001, 1002, 1003, 1004, 1005, 1006].map((file) => `  Film ${file}.mkv: Your TV can't play this file's first audio track`),
+        "  and 1,189 more",
       ].join("\n"),
     )
     expect(failures).toEqual({ title: "Doctarr: 1 fix failed", message: "Failed\n  Couldn't fix Winter Signal (2020).mkv. The new file didn't pass its checks." })
