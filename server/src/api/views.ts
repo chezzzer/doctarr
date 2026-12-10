@@ -94,9 +94,12 @@ export function createViews({ db, scanner, jobs }: Deps) {
          join files f on f.id = i.file_id join root_folders r on r.id = f.root_id where ${fixableNow}`,
       )
       .all()
+    // Originals that fixes left behind, and things removed from a library as untracked.
     const recycle = db
       .query<{ count: number; bytes: number | null }, []>(
-        "select count(*) as count, sum(size) as bytes from jobs where status = 'done' and original = 'kept' and kind = 'rewrite'",
+        `select count(*) as count, sum(size) as bytes from (
+           select size from jobs where status = 'done' and original = 'kept' and kind = 'rewrite'
+           union all select size from removals where status = 'kept')`,
       )
       .get()!
     const rewrites = ready.filter((issue) => issue.kind === "rewrite")

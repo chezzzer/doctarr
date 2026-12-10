@@ -109,9 +109,26 @@ create table connections (
 );
 `
 
+// Things moved out of a library into its Recycling Bin, and what became of each.
+const removals = `
+create table removals (
+  id integer primary key,
+  path text not null,
+  bin_path text not null,
+  root text not null,
+  kind text not null,
+  size integer not null,
+  files integer not null,
+  status text not null,
+  created_at integer not null,
+  finished_at integer
+);
+create index removals_status on removals (status);
+`
+
 // Every change to the schema goes on the end of this list and is never edited afterwards.
 // A database runs each step once, in order, and keeps count of them in its user_version.
-const migrations = [first, connections]
+const migrations = [first, connections, removals]
 
 function migrate(db: Database) {
   const done = db.query<{ user_version: number }, []>("pragma user_version").get()!.user_version

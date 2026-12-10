@@ -37,6 +37,13 @@ export const connectionInput = z.object({ kind: connectionKind, ...connectionFie
 export const connectionChanges = z.object(connectionFields).partial()
 export const connectionTest = z.object({ id: z.number().int().optional(), kind: connectionKind, ...connectionFields })
 
+export const removeRequest = z.object({
+  items: z.array(z.object({ path: z.string().startsWith("/"), size: z.number(), changedAt: z.number() })).min(1, "Choose what to remove").max(5000),
+})
+export const binRequest = z.object({
+  items: z.array(z.object({ from: z.enum(["fix", "untracked"]), id: z.number().int() })).min(1, "Choose something in the Recycling Bin").max(5000),
+})
+
 export const fixRequest = z.union([z.object({ all: z.literal(true) }), z.object({ ids: z.array(z.number().int()).min(1) })], "Send the ids of the issues to fix")
 export const issueChanges = z.object({ status: z.enum(["open", "ignored"]) })
 export const command = z.object({ name: z.literal("RescanFolders", "Unknown command"), rootFolderId: z.number().int().optional() })

@@ -87,6 +87,33 @@ export type Untracked = {
   items: UntrackedItem[]
 }
 
+export type RemoveRequest = { items: { path: string; size: number; changedAt: number }[] }
+
+export type RemoveResult = {
+  removed: { id: number; path: string; name: string; size: number }[]
+  skipped: { path: string; name: string; reason: string }[]
+}
+
+// Something waiting in a Recycling Bin: the original a fix replaced, or something removed as untracked.
+export type BinItem = {
+  from: "fix" | "untracked"
+  // The fix's id, or the removal's.
+  id: number
+  name: string
+  // Where it was, and where restoring puts it back.
+  path: string
+  kind: "folder" | "file"
+  size: number
+  files: number
+  at: number
+  expiresAt: number
+}
+
+export type RecycleBin = { days: number; bytes: number; items: BinItem[] }
+
+export type BinRequest = { items: { from: BinItem["from"]; id: number }[] }
+export type BinResult = { done: number; failed: { from: BinItem["from"]; id: number; reason: string }[] }
+
 export type Settings = { recycleDays: number; allowHardlinks: boolean; untrackedDays: number }
 
 export type Profile = { id: string; name: string; summary: string }
@@ -131,7 +158,7 @@ export type Overview = {
 export type Activity = {
   id: number
   at: number
-  kind: "scan" | "fixed" | "failed" | "restored" | "confirmed" | "folder" | "warning"
+  kind: "scan" | "fixed" | "failed" | "restored" | "confirmed" | "folder" | "warning" | "removed"
   message: string
   rootFolderId?: number
   jobId?: number
@@ -234,6 +261,7 @@ export type Events = {
   "job.failed": { id: number; error: string }
   "rootfolder.changed": { id: number }
   "connection.changed": { id: number }
+  "bin.changed": Record<string, never>
 }
 
 export type ServerEvent = { [K in keyof Events]: { type: K; data: Events[K] } }[keyof Events]

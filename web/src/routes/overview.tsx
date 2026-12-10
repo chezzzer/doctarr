@@ -259,15 +259,15 @@ export function Overview() {
                 <p>
                   <span className="block text-xl font-semibold tracking-tight tabular-nums">{bytes(recycle.bytes)}</span>
                   <span className="mt-1 block text-xs text-muted-foreground">
-                    {count(recycle.count, "original")}, each cleared after {count(recycle.days, "day")}
+                    {count(recycle.count, "item")}, each cleared after {count(recycle.days, "day")}
                   </span>
                 </p>
-                <Button variant="outline" nativeButton={false} render={<Link to="/activity" />}>
-                  Review fixes
+                <Button variant="outline" nativeButton={false} render={<Link to="/recyclebin" />}>
+                  Open the bin
                 </Button>
               </div>
             ) : (
-              <p className="mt-3 text-muted-foreground">Empty. An original waits here {count(recycle.days, "day")} after its fix.</p>
+              <p className="mt-3 text-muted-foreground">Empty. Originals and removed files wait here {count(recycle.days, "day")}.</p>
             )}
           </section>
         </div>

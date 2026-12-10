@@ -3,6 +3,7 @@ import { basename, dirname, join, resolve, sep } from "node:path"
 import type { FastifyInstance } from "fastify"
 import { z, ZodError } from "zod"
 import { BadCredentials, type Auth } from "../auth/index.ts"
+import type { Bin } from "../bin/index.ts"
 import { ConnectionError } from "../connections/arr.ts"
 import type { Connections } from "../connections/index.ts"
 import { rootById, roots, setSetting, setting, type Db } from "../db/index.ts"
@@ -14,6 +15,7 @@ import type { Scanner } from "../scanner/index.ts"
 import type { UntrackedFinder } from "../untracked/index.ts"
 import {
   againQuery,
+  binRequest,
   browseQuery,
   command,
   connectionChanges,
@@ -23,6 +25,7 @@ import {
   idParams,
   issueChanges,
   limitQuery,
+  removeRequest,
   rootFolderChanges,
   rootFolderInput,
   settingsChanges,
@@ -38,6 +41,7 @@ type Deps = {
   views: Views
   connections: Connections
   untracked: UntrackedFinder
+  bin: Bin
   status: Status
   auth: Auth
   apiKey: string
@@ -51,7 +55,7 @@ const isDir = (path: string) => stat(path).then((info) => info.isDirectory(), ()
 const within = (child: string, parent: string) => child === parent || child.startsWith(parent === sep ? sep : parent + sep)
 const title = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, views, connections, untracked, status, auth, apiKey, configDir }: Deps) {
+export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, views, connections, untracked, bin, status, auth, apiKey, configDir }: Deps) {
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof Refused) return reply.code(409).send({ message: error.message })
     if (error instanceof Invalid || error instanceof BadCredentials || error instanceof ConnectionError) {
@@ -205,6 +209,14 @@ export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, view
 
   // What is in the folders the connected apps keep that none of them track. Reading it changes nothing.
   app.get("/untracked", (request) => untracked.list(againQuery.parse(request.query).again))
+
+  // Moves untracked things into their library folder's Recycling Bin. Each one is checked again first.
+  app.post("/untracked/remove", (request) => bin.remove(removeRequest.parse(request.body)))
+
+  app.get("/recyclebin", () => bin.list())
+  app.post("/recyclebin/restore", (request) => bin.act("restore", binRequest.parse(request.body).items))
+  // Deletes for good. There is no undo after this.
+  app.post("/recyclebin/delete", (request) => bin.act("delete", binRequest.parse(request.body).items))
 
   app.get("/overview", () => views.overview())
   app.get("/activity", (request) => views.activity(limitQuery(20, 200).parse(request.query).limit))

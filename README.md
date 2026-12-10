@@ -21,7 +21,7 @@
   <img src="docs/overview.png" width="900" alt="The Overview page. Each root folder has a scale of healthy and broken files, with the problems found and the latest fixes listed below.">
 </p>
 
-Doctarr checks every file in a media library against what your TV can play, says what is wrong in plain words, and fixes it when you ask. It runs as one Docker container and only needs your media folders. Connect Radarr or Sonarr as well and it lists the files in your library that they have forgotten about.
+Doctarr checks every file in a media library against what your TV can play, says what is wrong in plain words, and fixes it when you ask. It runs as one Docker container and only needs your media folders. Connect Radarr or Sonarr as well and it finds the files in your library that they have forgotten about, and clears them out when you say so.
 
 It started with Samsung TVs. A Samsung TV plays a file untouched only when the first audio track is one it can decode. When that track is TrueHD or DTS, the media server converts the audio as the file plays, and that is where playback stalls. Doctarr finds those files and puts a playable track first. The video is copied, never re-encoded.
 
@@ -131,8 +131,9 @@ The first scan starts when you finish. Nothing in a library changes until you cl
 
 - **Overview** shows how much of each root folder is healthy and which problems were found. One button fixes everything that can be fixed.
 - **Issues** lists every affected file. Open one to see its audio tracks now and after the fix, what the fix changes, how long it takes and how much space it needs.
-- **Untracked** lists what is in your library that Radarr and Sonarr don't track. See [Untracked files](#untracked-files).
+- **Untracked** lists what is in your library that Radarr and Sonarr don't track, and moves what you tick to the Recycling Bin. See [Untracked files](#untracked-files).
 - **Activity** is the queue and the history. Each fix lists the checks it passed, with buttons to restore the original or confirm the fix.
+- **Recycling Bin** lists everything waiting to be deleted: the originals that fixes replaced and whatever you removed as untracked. Put a thing back, or delete it now.
 - **Settings** holds the root folders, the connections to Radarr and Sonarr, how long originals are kept, and whether hardlinked files may be fixed.
 
 <p align="center">
@@ -182,7 +183,11 @@ A library collects things nobody is keeping track of: a show removed from Sonarr
 - a video lying loose in the library folder
 - a second video in a movie's or show's folder that the app doesn't know
 
-For now the page only lists. Nothing is moved or deleted.
+Tick what you don't want and move it to the Recycling Bin. Nothing is ever removed by itself.
+
+A removed item is renamed into `.doctarr-recycle` inside its own library folder, so the move is instant and takes no extra space. It waits there as long as a fix's original does, 14 days unless you change it, and is then deleted. Until then the Recycling Bin page puts it back where it was. It won't put a thing back over something that has taken its place.
+
+Just before anything moves, Doctarr asks the apps again and looks at the item again. One that an app has picked up since, that changed after it was listed, or that holds a file a fix is working on stays where it is, and you are told why.
 
 Doctarr asks the apps what they track and changes nothing in them. An API key is stored in `/config` and never sent back to the browser.
 
@@ -254,6 +259,8 @@ POST   /api/v1/command                 { "name": "RescanFolders" }
 GET    /api/v1/connection              POST, PUT /:id, DELETE /:id, GET /:id/check
 POST   /api/v1/connection/test         { "kind": "radarr", "url": "http://radarr:7878", "key": "..." }
 GET    /api/v1/untracked               ?again=true asks the apps afresh
+POST   /api/v1/untracked/remove        { "items": [{ "path", "size", "changedAt" }] } as listed
+GET    /api/v1/recyclebin              POST /restore, POST /delete with { "items": [{ "from", "id" }] }
 GET    /api/v1/config                  PUT
 GET    /api/v1/account                 PUT { "email": "you@example.com" }
 GET    /ws?apikey=...                  live events
@@ -294,8 +301,9 @@ The server is Bun, Fastify and `bun:sqlite`, with SQL written by hand. The dashb
 
 - Connections: an address and key are tried before they are saved, the key is never sent back, and a wrong key, the wrong app and a dead address are each named. These run against a stand-in that answers like Radarr and Sonarr.
 - The untracked list: a folder that isn't proven to be the app's lists nothing. Tracked files, hardlinks to them, subtitles, extras, new files and queued downloads are left out. A folder the app doesn't call unmapped is held back, a file tracked by either of two apps is tracked, and one silent app empties the list.
+- Removing untracked things: a folder is renamed into its library's bin and comes back whole. A tracked film, a path outside every library, an item that changed and one an app picked up in the meantime are all left alone. Nothing moves while an app is silent. A thing isn't put back over something else. Deleting is for good, old removals are cleared, and a move cut short by a crash is settled at the next start.
 
-Checked by hand on the built image: running as a non-root user, a `docker kill` in the middle of a fix followed by a restart, static files and deep links with and without `URL_BASE`, and the arm64 build starting under emulation. Connections and the untracked list were run against Radarr 7.0.3 and Sonarr 4.0.20 in containers, with a handful of small files. For the login: `docker exec -it doctarr doctarr password` typed at a terminal, signing in over a LAN address with curl, and signing in with a browser on localhost with and without `URL_BASE`.
+Checked by hand on the built image: running as a non-root user, a `docker kill` in the middle of a fix followed by a restart, static files and deep links with and without `URL_BASE`, and the arm64 build starting under emulation. Connections, the untracked list, a removal and putting it back were run against Radarr 7.0.3 and Sonarr 4.0.20 in containers, with a handful of small files. For the login: `docker exec -it doctarr doctarr password` typed at a terminal, signing in over a LAN address with curl, and signing in with a browser on localhost with and without `URL_BASE`.
 
 The dashboard was checked by hand in a browser: every screen and dialog at desktop width in the dark theme, and the main screens at phone width and in the light theme. It has no automated tests.
 
@@ -304,16 +312,16 @@ Not tested:
 - Real releases. Every test file is a few megabytes and built with ffmpeg. No Blu-ray remux, no DTS-HD MA, TrueHD Atmos or 7.1 track, and no file of tens of gigabytes has been through a fix.
 - Real Dolby Vision and HDR10+ files. The check that their data is unchanged exists, but no test file carries any.
 - A real Samsung TV. The profile comes from Samsung's published format support and one household's experience.
-- The Recycling Bin emptying itself once an original's time is up. The code is there, with no test.
+- The Recycling Bin clearing a fix's original once its time is up. The code is there, with no test. Clearing removed files is tested.
 - Libraries on NFS or SMB.
-- The untracked list on a real library. It has only seen a few files in a test Radarr and Sonarr, never thousands of titles, a Radarr or Sonarr on Windows, or a library on a merged or network disk.
+- The untracked list and removals on a real library. They have only seen a few files in a test Radarr and Sonarr, never thousands of titles, a Radarr or Sonarr on Windows, or a library on a merged or network disk.
 - The login behind a real reverse proxy, and in a browser at a LAN address. Both were only tried with hand-made requests.
 - Large libraries. The biggest scan tried was 700 files, and the longest run of fixes was 122.
 - arm64 hardware. The image was only run under emulation.
 
 ## Not yet
 
-Planned next: a Recycling Bin page, an automatic mode that fixes new files after a trial run you approve, bulk selection and saved views on the Issues page, and a command palette.
+Planned next: an automatic mode that fixes new files after a trial run you approve, bulk selection and saved views on the Issues page, and a command palette.
 
 ## AI disclosure
 

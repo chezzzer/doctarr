@@ -2,6 +2,8 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import type {
   Account,
   Activity,
+  BinRequest,
+  BinResult,
   Connection,
   ConnectionCheck,
   ConnectionInput,
@@ -14,6 +16,9 @@ import type {
   JobDetail,
   Overview,
   Profile,
+  RecycleBin,
+  RemoveRequest,
+  RemoveResult,
   RootFolder,
   RootFolderInput,
   Rule,
@@ -50,6 +55,8 @@ export const connectionCheckQuery = (id: number) =>
 
 // Making this list reads every folder the connected apps keep, so it is kept for a while and refreshed on request.
 export const untrackedQuery = queryOptions({ queryKey: ["untracked"], queryFn: () => api<Untracked>("/untracked"), staleTime: 5 * 60_000 })
+
+export const recycleBinQuery = queryOptions({ queryKey: ["recyclebin"], queryFn: () => api<RecycleBin>("/recyclebin") })
 
 const failed = (error: Error) => toast.error(error.message)
 
@@ -156,6 +163,20 @@ export function useCheckUntracked() {
     onSuccess: (list) => client.setQueryData(untrackedQuery.queryKey, list),
     onError: failed,
   })
+}
+
+// Moves untracked things to the Recycling Bin. The server looks each one up again and skips any that changed.
+export function useRemoveUntracked() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (request: RemoveRequest) => api<RemoveResult>("/untracked/remove", "POST", request),
+    onSettled: () => client.invalidateQueries({ queryKey: ["untracked"] }),
+    onError: failed,
+  })
+}
+
+export function useBinAction(action: "restore" | "delete") {
+  return useMutation({ mutationFn: (request: BinRequest) => api<BinResult>(`/recyclebin/${action}`, "POST", request), onError: failed })
 }
 
 export function useSaveSettings() {

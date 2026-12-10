@@ -10,6 +10,7 @@ import { Activity } from "@/routes/activity"
 import { Issues } from "@/routes/issues"
 import { Login } from "@/routes/login"
 import { Overview } from "@/routes/overview"
+import { RecycleBin } from "@/routes/recycle-bin"
 import { Settings } from "@/routes/settings"
 import { Setup } from "@/routes/setup"
 import { Untracked } from "@/routes/untracked"
@@ -50,6 +51,7 @@ function Dashboard() {
         <Route path="issues" element={<Issues />} />
         <Route path="untracked" element={<Untracked />} />
         <Route path="activity" element={<Activity />} />
+        <Route path="recyclebin" element={<RecycleBin />} />
         <Route path="settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

@@ -10,6 +10,7 @@ import { registerApi } from "./api/index.ts"
 import type { Initialize, Status } from "./api/types.ts"
 import { createViews } from "./api/views.ts"
 import { addressHeader, openAuth } from "./auth/index.ts"
+import { createBin } from "./bin/index.ts"
 import { createConnections } from "./connections/index.ts"
 import type { Config } from "./config.ts"
 import { openDb, setSetting, setting } from "./db/index.ts"
@@ -62,6 +63,7 @@ export async function createApp(config: Config) {
   const views = createViews({ db, scanner, jobs })
   const connections = createConnections({ db })
   const untracked = createUntracked({ db, connections })
+  const bin = createBin({ db, bus, jobs, untracked, log: app.log })
 
   const status: Status = {
     version: config.version,
@@ -130,7 +132,7 @@ export async function createApp(config: Config) {
           api.addHook("onRequest", async (request, reply) => {
             if (!(await allowed(request))) return reply.code(401).send({ message: "Unauthorized" })
           })
-          registerApi(api, { db, bus, scanner, jobs, views, connections, untracked, status, auth, apiKey, configDir: config.configDir })
+          registerApi(api, { db, bus, scanner, jobs, views, connections, untracked, bin, status, auth, apiKey, configDir: config.configDir })
         },
         { prefix: "/api/v1" },
       )
@@ -169,12 +171,15 @@ export async function createApp(config: Config) {
     apiKey,
     async start() {
       await jobs.recover()
+      await bin.recover()
       await jobs.purge()
+      await bin.purge()
       if (config.watch) scanner.start()
       jobs.resume()
       nightly = new Cron("0 3 * * *", () => {
         scanner.scanAll()
         jobs.purge()
+        bin.purge()
       })
       const address = await app.listen({ port: config.port, host: "0.0.0.0" })
       if (!open && !(await auth.account())) {

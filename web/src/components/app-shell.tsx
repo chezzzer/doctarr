@@ -30,6 +30,7 @@ const pages = [
   { to: "/issues", title: "Issues" },
   { to: "/untracked", title: "Untracked" },
   { to: "/activity", title: "Activity" },
+  { to: "/recyclebin", title: "Recycling Bin" },
   { to: "/settings", title: "Settings" },
 ]
 

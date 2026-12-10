@@ -22,15 +22,28 @@ import {
 import type { UntrackedFolder, UntrackedItem } from "@server/api/types.ts"
 import { MagnifyingGlassIcon } from "@phosphor-icons/react"
 import { useMemo, useState } from "react"
-import { Link } from "react-router"
+import { Link, useNavigate } from "react-router"
+import { toast } from "sonner"
 import { Facet, SortHead, type Option } from "@/components/table-parts"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ago, bytes, count } from "@/lib/format"
 import { useNow } from "@/lib/now"
-import { connectionsQuery, settingsQuery, untrackedQuery, useCheckUntracked } from "@/lib/queries"
+import { connectionsQuery, settingsQuery, untrackedQuery, useCheckUntracked, useRemoveUntracked } from "@/lib/queries"
 
 type Kind = "folder" | "extra" | "loose"
 type Row = UntrackedItem & { what: Kind; where: string }
@@ -93,6 +106,9 @@ export function Untracked() {
   const { data: connections } = useQuery(connectionsQuery)
   const { data: settings } = useQuery(settingsQuery)
   const check = useCheckUntracked()
+  const remove = useRemoveUntracked()
+  const navigate = useNavigate()
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
   const [search, setSearch] = useState("")
   const [sorting, setSorting] = useState<SortingState>([{ id: "size", desc: true }])
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 50 })
@@ -139,13 +155,48 @@ export function Untracked() {
   const filtered = columnFilters.length > 0 || search !== ""
   const total = matching.reduce((sum, row) => sum + row.original.size, 0)
 
+  // Only what is still listed counts as chosen, so a refreshed list can't leave something ticked out of sight.
+  const picked = rows.filter((row) => chosen.has(row.path))
+  const pickedBytes = picked.reduce((sum, row) => sum + row.size, 0)
+  const allPicked = matching.length > 0 && matching.every((row) => chosen.has(row.original.path))
+
+  function toggle(paths: string[], on: boolean) {
+    setChosen((current) => {
+      const next = new Set(current)
+      for (const path of paths) {
+        if (on) next.add(path)
+        else next.delete(path)
+      }
+      return next
+    })
+  }
+
+  function moveToBin() {
+    remove.mutate(
+      { items: picked.map(({ path, size, changedAt }) => ({ path, size, changedAt })) },
+      {
+        onSuccess({ removed, skipped }) {
+          setChosen(new Set())
+          if (removed.length) {
+            toast.success(`Moved ${removed.length === 1 ? removed[0]!.name : count(removed.length, "item")} to the Recycling Bin`, {
+              action: { label: "Open the bin", onClick: () => navigate("/recyclebin") },
+            })
+          }
+          if (skipped.length) toast.warning(skipped.length === 1 ? `Left ${skipped[0]!.name} where it is` : `Left ${count(skipped.length, "item")} where they are`, { description: skipped[0]!.reason })
+        },
+      },
+    )
+  }
+
   if (connections?.length === 0) {
     return (
       <div className="flex flex-col gap-5">
         <h1 className="text-xl font-semibold tracking-tight">Untracked</h1>
         <div className="flex flex-col items-center gap-3 border-y py-10 text-center">
           <p className="text-muted-foreground">Connect Radarr or Sonarr to list what's in your library that they don't track.</p>
-          <Button render={<Link to="/settings" />}>Add a connection</Button>
+          <Button nativeButton={false} render={<Link to="/settings" />}>
+            Add a connection
+          </Button>
         </div>
       </div>
     )
@@ -153,11 +204,30 @@ export function Untracked() {
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="flex items-center justify-between gap-4">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <h1 className="text-xl font-semibold tracking-tight">Untracked</h1>
-        <Button variant="outline" disabled={!list || check.isPending} onClick={() => check.mutate()}>
-          {check.isPending ? "Checking" : "Check again"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" disabled={!list || check.isPending} onClick={() => check.mutate()}>
+            {check.isPending ? "Checking" : "Check again"}
+          </Button>
+          {picked.length > 0 && (
+            <AlertDialog>
+              <AlertDialogTrigger render={<Button disabled={remove.isPending} />}>Move {picked.length.toLocaleString()} to the Recycling Bin</AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Move {picked.length === 1 ? picked[0]!.name : count(picked.length, "item")} to the Recycling Bin?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    {bytes(pickedBytes)} leaves your library. It waits in the Recycling Bin for {count(settings?.recycleDays ?? 14, "day")} and is then deleted. Until then you can put it back.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Leave {picked.length === 1 ? "it" : "them"}</AlertDialogCancel>
+                  <AlertDialogAction onClick={moveToBin}>Move to the Recycling Bin</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
+        </div>
       </header>
 
       {list?.problem && (
@@ -198,6 +268,13 @@ export function Untracked() {
         <Table className="table-fixed border-y">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
+              <TableHead className="w-7 px-0">
+                <Checkbox
+                  aria-label="Choose everything listed"
+                  checked={allPicked}
+                  onCheckedChange={(on) => toggle(matching.map((row) => row.original.path), on)}
+                />
+              </TableHead>
               <SortHead column={table.getColumn("name")} className="pl-0">
                 Name
               </SortHead>
@@ -214,7 +291,10 @@ export function Untracked() {
           </TableHeader>
           <TableBody>
             {shown.map(({ original: row }) => (
-              <TableRow key={row.path} className="hover:bg-transparent">
+              <TableRow key={row.path} data-state={chosen.has(row.path) ? "selected" : undefined} onClick={() => toggle([row.path], !chosen.has(row.path))} className="cursor-pointer">
+                <TableCell className="px-0">
+                  <Checkbox aria-label={`Choose ${row.name}`} checked={chosen.has(row.path)} onClick={(event) => event.stopPropagation()} onCheckedChange={(on) => toggle([row.path], on)} />
+                </TableCell>
                 <TableCell className="pl-0 whitespace-normal">
                   <span className="block font-medium break-words">{row.name}</span>
                   <span className="block truncate text-muted-foreground">{row.where}</span>

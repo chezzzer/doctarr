@@ -56,7 +56,7 @@ export function connect(client: QueryClient, open: (path: string) => void) {
       }
       case "job.updated": {
         const { id, status, name, original } = event.data
-        refresh("queue", "history", "job", "issues", "overview")
+        refresh("queue", "history", "job", "issues", "overview", "recyclebin")
         // A run of fixes gets one toast when it ends, not one for each file.
         // The cached queue lags behind the socket, so it only speaks for fixes queued before this page opened.
         const ended = status !== "queued" && status !== "running"
@@ -107,6 +107,9 @@ export function connect(client: QueryClient, open: (path: string) => void) {
         break
       case "connection.changed":
         refresh("connections", "untracked")
+        break
+      case "bin.changed":
+        refresh("recyclebin", "untracked", "overview")
         break
       case "activity":
         client.setQueryData<Activity[]>(["activity"], (old) => old && [event.data, ...old].slice(0, 12))
