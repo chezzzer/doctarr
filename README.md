@@ -21,7 +21,7 @@
   <img src="docs/overview.png" width="900" alt="The Overview page. Each root folder has a scale of healthy and broken files, with the problems found and the latest fixes listed below.">
 </p>
 
-Doctarr checks every file in a media library against what your TV can play, says what is wrong in plain words, and fixes it when you ask. It runs as one Docker container and only needs your media folders. Connect Radarr or Sonarr as well and it finds the files in your library that they have forgotten about, and clears them out when you say so.
+Doctarr checks every file in a media library against what your TV can play, says what is wrong in plain words, and fixes it when you ask, or by itself once the first few fixes have had your OK. It runs as one Docker container and only needs your media folders. Connect Radarr or Sonarr as well and it finds the files in your library that they have forgotten about, and clears them out when you say so.
 
 It started with Samsung TVs. A Samsung TV plays a file untouched only when the first audio track is one it can decode. When that track is TrueHD or DTS, the media server converts the audio as the file plays, and that is where playback stalls. Doctarr finds those files and puts a playable track first. The video is copied, never re-encoded.
 
@@ -125,7 +125,7 @@ A wizard asks three things:
 
 1. **Where is your library?** Pick each folder of movies or shows. Each one becomes a root folder.
 2. **What do you watch on?** Samsung TV, or Generic for no device in particular.
-3. **What may Doctarr do?** Ask before fixing, or Report only.
+3. **What may Doctarr do?** Ask before fixing, Fix automatically, or Report only.
 
 The first scan starts when you finish. Nothing in a library changes until you click Fix.
 
@@ -136,7 +136,7 @@ The first scan starts when you finish. Nothing in a library changes until you cl
 - **Untracked** lists what is in your library that Radarr and Sonarr don't track, and moves what you tick to the Recycling Bin. See [Untracked files](#untracked-files).
 - **Activity** is the queue and the history. Each fix lists the checks it passed, with buttons to restore the original or confirm the fix.
 - **Recycling Bin** lists everything waiting to be deleted: the originals that fixes replaced and whatever you removed as untracked. Put a thing back, or delete it now.
-- **Settings** holds the root folders, the connections to Radarr and Sonarr, where notifications go, how long originals are kept, and whether hardlinked files may be fixed.
+- **Settings** holds the root folders and what Doctarr may do in each, the connections to Radarr and Sonarr, where notifications go, how long originals are kept, and whether hardlinked files may be fixed.
 
 <p align="center">
   <img src="docs/issue.png" width="49%" alt="An issue open, with the file's audio tracks now and after the fix">
@@ -176,6 +176,24 @@ Other safeguards:
 - A fix is refused when the folder has less free space than the file's size plus ten percent.
 - ffmpeg runs one fix at a time, on two threads, and is stopped if it passes its memory limit.
 - A file whose fix failed is left out of "fix all" until it changes or you retry it by name.
+
+## Automatic fixing
+
+A root folder set to **Fix automatically** has its files fixed as they arrive, by the same steps as any other fix. Start a folder on Ask before fixing and run a few fixes by hand first. No fix has been through a real release yet, see [Not tested](#what-is-tested).
+
+Nothing runs before you say so. For each kind of problem, the first 3 fixes wait for your OK. Overview shows which files they are and what each fix does. Once you start them and all 3 finish, that problem is fixed without asking from then on, in every automatic folder. The trial does not stop a second time, so play the three files before a big library is far along, or set the folder back to Ask until you have.
+
+After that, one fix is started at a time, smallest file first, and only when no fix that you asked for is waiting.
+
+A problem stops being fixed by itself, and tells you, when:
+
+- 3 automatic fixes in a row fail.
+- A file was fixed and the same problem is still found on it.
+- You put back the original of a fix that ran unasked.
+
+Resume it under Settings, Automatic fixing. "Ask before the next 3" there starts the trial over.
+
+Some files are never fixed unasked: one whose fix failed, one whose fix you put back, and a hardlinked one. A fix that needs more room than the disk has waits for space instead of failing. The untracked list is never cleared by itself.
 
 ## Untracked files
 
@@ -279,7 +297,7 @@ On NFS or SMB shares the kernel may not report file changes. Set `CHOKIDAR_USEPO
 
 - Port 3628, which spells DOCT on a phone keypad. Version 0.1.0 used 8787, which is Readarr's port.
 - Originals are kept 14 days.
-- New root folders start in "Ask before fixing". Nothing is fixed without a click.
+- New root folders start in "Ask before fixing". Nothing is fixed without a click. In "Fix automatically" the first 3 fixes of each problem still wait for one.
 - The added track is Dolby Digital Plus at 640 kb/s for 5.1 (448 for 3 to 4 channels, 256 for stereo, 128 for mono). Sources with more than six channels are mixed down to 5.1. The original track stays as the next one.
 - A commentary, a stereo downmix or a track in another language is never promoted to first.
 - The preferred audio language of a root folder is English until you change it.
@@ -313,6 +331,7 @@ POST   /api/v1/connection/test         { "kind": "radarr", "url": "http://radarr
 GET    /api/v1/untracked               ?again=true asks the apps afresh
 POST   /api/v1/untracked/remove        { "items": [{ "path", "size", "changedAt" }] } as listed
 GET    /api/v1/recyclebin              POST /restore, POST /delete with { "items": [{ "from", "id" }] }
+GET    /api/v1/automatic               POST /:rule/approve { "ids": [1, 2] }, POST /:rule/resume, POST /:rule/reset
 GET    /api/v1/notifier                POST, PUT /:id, DELETE /:id
 POST   /api/v1/notifier/test           { "id": 1 } or { "service": "webhook", "fields": { "url": "..." } }
 GET    /api/v1/config                  PUT
@@ -357,6 +376,7 @@ The server is Bun, Fastify and `bun:sqlite`, with SQL written by hand. The dashb
 - The untracked list: a folder that isn't proven to be the app's lists nothing. Tracked files, hardlinks to them, subtitles, extras, new files and queued downloads are left out. A folder the app doesn't call unmapped is held back, a file tracked by either of two apps is tracked, and one silent app empties the list.
 - Download folders: each download is one item, and a category folder is opened. One hardlinked elsewhere is marked linked, one the size of a tracked file is marked imported, and a queued one is left out, along with any folder that holds it. With no connection, a missing folder, or a folder inside a library, nothing is listed. A removed download goes to the download folder's own bin.
 - Removing untracked things: a folder is renamed into its library's bin and comes back whole. A tracked film, a path outside every library, an item that changed and one an app picked up in the meantime are all left alone. Nothing moves while an app is silent. A thing isn't put back over something else, and is put back even when its folder has gone. A fix's original is put back from the same page. Deleting is for good, old removals are cleared, and a move cut short by a crash is settled at the next start.
+- Automatic fixing: an automatic folder starts nothing until its first three fixes have an OK, and an OK only starts the fixes that were shown. After the three, the rest and any new file are fixed unasked, one at a time. Three failures in a row, a file that still has the problem after its fix, and putting an unasked fix back each pause the rule. A file whose fix was put back is left alone, a restart in the middle of a trial doesn't start a fourth, a fix without room waits, and folders that ask or report are never touched.
 - Notifications: a webhook, an ntfy topic and an email are sent with the real Shoutrrr program, to a local web server and a local mail server that keep what they are given. Twelve hundred problems, a fix and a failure become one message, each notifier gets only what it asked for, and a message waits while a scan is running. Passwords and addresses are never sent back, and an error doesn't repeat them.
 
 Checked by hand on the built image: running as a non-root user, a `docker kill` in the middle of a fix followed by a restart, static files and deep links with and without `URL_BASE`, and the arm64 build starting under emulation. Connections, the untracked list, a download folder, a removal and putting it back were run against Radarr 7.0.3 and Sonarr 4.0.20 in containers, with a handful of small files. For the login: `docker exec -it doctarr doctarr password` typed at a terminal, signing in over a LAN address with curl, and signing in with a browser on localhost with and without `URL_BASE`.
@@ -370,6 +390,7 @@ Not tested:
 - A real Samsung TV. The profile comes from Samsung's published format support and one household's experience.
 - The Recycling Bin clearing a fix's original once its time is up. The code is there, with no test. Clearing removed files is tested.
 - Notifications to the real services. Discord, a mail provider such as Gmail, ntfy.sh, Gotify, Telegram and the rest were not sent to. Only the address each one is given was checked, and that a send over https from the image reaches a public web server. Mail over TLS wasn't tried, since the test mail server speaks plain SMTP.
+- Automatic fixing on a real library. It has run on six small files end to end. The pauses and the wait for space were tested with fixes that were only written down, not run. A run of thousands of fixes over days has not been tried.
 - Libraries on NFS or SMB.
 - The untracked list and removals on a real library. They have only seen a few files in a test Radarr and Sonarr. A made-up library of 300 shows and 1,500 films listed in under a second on a local disk, but it has never seen thousands of real titles, a Radarr or Sonarr on Windows, or a library on a merged or network disk.
 - The login behind a real reverse proxy, and in a browser at a LAN address. Both were only tried with hand-made requests.
@@ -378,7 +399,7 @@ Not tested:
 
 ## Not yet
 
-Planned next: an automatic mode that fixes new files after a trial run you approve, bulk selection and saved views on the Issues page, and a command palette.
+Planned next: quiet hours for automatic fixing, choosing which problems a folder fixes by itself, bulk selection and saved views on the Issues page, and a command palette.
 
 ## AI disclosure
 
