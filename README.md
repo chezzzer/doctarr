@@ -300,7 +300,7 @@ On NFS or SMB shares the kernel may not report file changes. Set `CHOKIDAR_USEPO
 - New root folders start in "Ask before fixing". Nothing is fixed without a click. In "Fix automatically" the first 3 fixes of each problem still wait for one.
 - The added track is Dolby Digital Plus at 640 kb/s for 5.1 (448 for 3 to 4 channels, 256 for stereo, 128 for mono). Sources with more than six channels are mixed down to 5.1. The original track stays as the next one.
 - A commentary, a stereo downmix or a track in another language is never promoted to first.
-- The preferred audio language of a root folder is English until you change it.
+- The preferred audio language of a root folder is English until you pick another from the list in its settings. A track tagged `fr`, `fre` or `fra` counts as French, and likewise for the other languages.
 - A file has to sit unchanged for 7 days before it can be listed as untracked.
 - One fix runs at a time.
 
