@@ -1,12 +1,14 @@
 import { useQuery } from "@tanstack/react-query"
-import type { AutomaticRule } from "@server/api/types.ts"
+import type { Automatic, AutomaticRule, Hours } from "@server/api/types.ts"
 import { useState } from "react"
 import { toast } from "sonner"
 import { Section } from "@/components/section"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
 import { bytes, count } from "@/lib/format"
-import { automaticQuery, overviewQuery, useApproveTrial, useAutomaticAction } from "@/lib/queries"
+import { automaticQuery, overviewQuery, useApproveTrial, useAutomaticAction, useSaveSettings } from "@/lib/queries"
 
 // The fixes of a rule that go first, shown before any of them starts.
 export function TrialDialog({ rule, needed, onClose }: { rule: AutomaticRule; needed: number; onClose: () => void }) {
@@ -58,12 +60,69 @@ export function TrialDialog({ rule, needed, onClose }: { rule: AutomaticRule; ne
   )
 }
 
-function standing(rule: AutomaticRule, needed: number) {
+function standing(rule: AutomaticRule, needed: number, hours: Automatic["hours"]) {
   if (rule.state === "paused") return `Paused. ${rule.reason}`
+  if (rule.state === "trusted" && rule.remaining && hours && !hours.open) return `${count(rule.remaining, "file")} waiting for ${hours.from}`
   if (rule.state === "trusted") return rule.remaining ? `Fixing by itself, ${count(rule.remaining, "file")} to go` : "Fixes by itself"
   if (rule.waiting.length) return `${count(rule.waiting.length, "fix", "fixes")} waiting for your OK`
   if (rule.running) return `${count(rule.running, "trial fix", "trial fixes")} running`
   return `On trial, ${rule.passed} of ${needed} done`
+}
+
+// Reads a time the way people type it: 1, 1:00, 01:00 or 0100. The server keeps 24-hour times.
+function clockTime(typed: string) {
+  const found = /^(\d{1,2})(?::?(\d{2}))?$/.exec(typed.trim())
+  if (!found || Number(found[1]) > 23 || Number(found[2] ?? 0) > 59) return undefined
+  return `${found[1]!.padStart(2, "0")}:${found[2] ?? "00"}`
+}
+
+// The part of the day automatic fixes may start in. Both times empty means any time.
+function HoursField({ data }: { data: Automatic }) {
+  const save = useSaveSettings()
+  const [typed, setTyped] = useState<Partial<Hours>>()
+  const shown = { from: typed?.from ?? data.hours?.from ?? "", to: typed?.to ?? data.hours?.to ?? "" }
+  const read = { from: clockTime(shown.from), to: clockTime(shown.to) }
+  const wrong = (side: keyof Hours) => (shown[side].trim() !== "" && !read[side]) || (!!read.from && read.from === read.to)
+
+  function commit() {
+    const done = () => setTyped(undefined)
+    if (!shown.from.trim() && !shown.to.trim()) return data.hours ? save.mutate({ automaticHours: null }, { onSettled: done }) : done()
+    if (!read.from || !read.to || read.from === read.to) return
+    if (read.from === data.hours?.from && read.to === data.hours?.to) return done()
+    save.mutate({ automaticHours: { from: read.from, to: read.to } }, { onSettled: done })
+  }
+
+  const time = (side: keyof Hours, label: string, placeholder: string) => (
+    <Input
+      id={`automatic-${side}`}
+      inputMode="numeric"
+      autoComplete="off"
+      aria-label={label}
+      aria-invalid={wrong(side) || undefined}
+      placeholder={placeholder}
+      value={shown[side]}
+      onChange={(event) => setTyped({ ...shown, [side]: event.target.value })}
+      onBlur={commit}
+      onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
+      className="w-16 text-center"
+    />
+  )
+
+  return (
+    <Field orientation="horizontal" className="border-b py-3">
+      <FieldContent>
+        <FieldLabel htmlFor="automatic-from">Hours</FieldLabel>
+        <FieldDescription>
+          Fixes that weren't asked for start only between these times. Leave both empty for any time. The server's clock says {data.clock}, {data.timeZone}.
+        </FieldDescription>
+      </FieldContent>
+      <div className="flex shrink-0 items-center gap-2">
+        {time("from", "Start fixing at", "01:00")}
+        <span className="text-muted-foreground">to</span>
+        {time("to", "Stop starting fixes at", "07:00")}
+      </div>
+    </Field>
+  )
 }
 
 // How each rule stands in the folders that fix automatically. Shown only when there is such a folder.
@@ -77,12 +136,13 @@ export function AutomaticSection() {
 
   return (
     <Section title="Automatic fixing">
+      <HoursField data={data} />
       <ul className="divide-y border-b">
         {data.rules.map((rule) => (
           <li key={rule.rule} className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 py-3">
             <div className="min-w-0">
               <p className="font-medium">{rule.name}</p>
-              <p className={rule.state === "paused" ? "text-destructive" : "text-muted-foreground"}>{standing(rule, data.needed)}</p>
+              <p className={rule.state === "paused" ? "text-destructive" : "text-muted-foreground"}>{standing(rule, data.needed, data.hours)}</p>
             </div>
             {rule.state === "paused" ? (
               <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => run("resume", rule)}>
