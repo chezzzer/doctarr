@@ -69,7 +69,7 @@ x-casaos:
   tagline:
     en_us: Finds and fixes media files your devices can't play
   description:
-    en_us: Doctarr checks every file in your library against what your TV can actually play, explains what is wrong in plain words and fixes it without re-encoding the video. Every original is kept in a Recycling Bin until you confirm the fix.
+    en_us: Doctarr checks every file in your library against what your TV can play, says what is wrong in plain words and fixes it without re-encoding the video. Every original is kept in a Recycling Bin until you confirm the fix.
   port_map: "8787"
   scheme: http
   index: /
