@@ -6,6 +6,7 @@ import { profilesQuery } from "@/lib/queries"
 
 export const modes: { id: Mode; name: string; summary: string }[] = [
   { id: "ask", name: "Ask before fixing", summary: "A file changes only when you click Fix. The original is kept, so you can undo." },
+  { id: "auto", name: "Fix automatically", summary: "Files are fixed as they arrive. The first 3 fixes of each problem wait for your OK." },
   { id: "report", name: "Report only", summary: "Nothing here is ever changed. Issues are listed, and that is all." },
 ]
 

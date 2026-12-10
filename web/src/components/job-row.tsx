@@ -32,6 +32,11 @@ function tone(job: Job): Tone | undefined {
 
 // One line on where the fix stands and what became of the original.
 function standing(job: Job) {
+  const said = state(job)
+  return job.origin === "auto" ? `${said}, not asked for` : job.origin === "trial" ? `${said}, trial` : said
+}
+
+function state(job: Job) {
   if (job.status === "queued") return "Queued"
   if (job.status === "running") return "Running"
   if (job.status === "cancelled") return "Cancelled, nothing changed"

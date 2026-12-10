@@ -56,7 +56,7 @@ export function connect(client: QueryClient, open: (path: string) => void) {
       }
       case "job.updated": {
         const { id, status, name, original } = event.data
-        refresh("queue", "history", "job", "issues", "overview", "recyclebin")
+        refresh("queue", "history", "job", "issues", "overview", "recyclebin", "automatic")
         // A run of fixes gets one toast when it ends, not one for each file.
         // The cached queue lags behind the socket, so it only speaks for fixes queued before this page opened.
         const ended = status !== "queued" && status !== "running"
@@ -64,7 +64,8 @@ export function connect(client: QueryClient, open: (path: string) => void) {
         const others =
           [...pending.values()].some(Boolean) ||
           (client.getQueryData<Job[]>(["queue"]) ?? []).some((job) => !pending.has(job.id))
-        const fixed = status === "done" && original === "kept"
+        // A fix nobody asked for is in Activity and in the notifications, not in a toast for each file.
+        const fixed = status === "done" && original === "kept" && event.data.origin !== "auto"
         if (fixed && (others || run > 0)) run++
         else if (fixed) {
           toast.success(`Fixed ${name}`, {
@@ -100,10 +101,13 @@ export function connect(client: QueryClient, open: (path: string) => void) {
         break
       case "issue.created":
       case "issue.changed":
-        refresh("issues", "overview")
+        refresh("issues", "overview", "automatic")
         break
       case "rootfolder.changed":
-        refresh("rootfolders", "overview", "issues", "connections")
+        refresh("rootfolders", "overview", "issues", "connections", "automatic")
+        break
+      case "automatic.changed":
+        refresh("automatic")
         break
       case "connection.changed":
         refresh("connections", "untracked")

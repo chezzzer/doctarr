@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query"
-import type { Activity, Overview as OverviewData, RootFolder, Severity } from "@server/api/types.ts"
+import type { Activity, Automatic, Overview as OverviewData, RootFolder, Severity } from "@server/api/types.ts"
 import { useState } from "react"
 import { Link } from "react-router"
+import { TrialDialog } from "@/components/automatic"
 import { FixAllDialog } from "@/components/fix-dialog"
 import { Meter, Pip, type Tone } from "@/components/meter"
 import { SeverityPip, severityTones } from "@/components/severity"
@@ -9,15 +10,22 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { about, ago, bytes, count } from "@/lib/format"
 import { useNow } from "@/lib/now"
-import { activityQuery, overviewQuery, profilesQuery, queueQuery } from "@/lib/queries"
+import { activityQuery, automaticQuery, overviewQuery, profilesQuery, queueQuery, useAutomaticAction } from "@/lib/queries"
 
 const problems = (folder: RootFolder) => folder.files - folder.healthy
 
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 // The one thing to do next, or the news that there is nothing to do.
-function Headline({ overview }: { overview: OverviewData }) {
+function Headline({ overview, automatic }: { overview: OverviewData; automatic?: Automatic }) {
   const [confirming, setConfirming] = useState(false)
+  const [reviewing, setReviewing] = useState(false)
+  const act = useAutomaticAction()
+  // In folders that fix automatically: a rule whose first fixes wait for an OK, a rule that stopped, and what is being fixed unasked.
+  const rules = automatic?.on ? automatic.rules : []
+  const trial = rules.find((rule) => rule.state === "trial" && rule.waiting.length > 0)
+  const paused = rules.find((rule) => rule.state === "paused")
+  const unasked = rules.filter((rule) => rule.state === "trusted").reduce((sum, rule) => sum + rule.remaining, 0)
   const folders = overview.rootFolders
   const files = folders.reduce((sum, folder) => sum + folder.files, 0)
   const withProblems = folders.reduce((sum, folder) => sum + problems(folder), 0)
@@ -29,7 +37,32 @@ function Headline({ overview }: { overview: OverviewData }) {
   let note: string | undefined
   let action: React.ReactNode
 
-  if (fixable.count > 0) {
+  if (trial) {
+    const waiting = trial.waiting.length
+    title = `${count(waiting, "fix", "fixes")} ${waiting === 1 ? "waits" : "wait"} for your OK`
+    note = `${trial.name}. Nothing is fixed by itself before that.`
+    action = (
+      <Button size="lg" onClick={() => setReviewing(true)}>
+        Review
+      </Button>
+    )
+  } else if (paused) {
+    title = "Automatic fixing is paused"
+    note = `${paused.name}. ${paused.reason}`
+    action = (
+      <Button size="lg" variant="outline" disabled={act.isPending} onClick={() => act.mutate({ rule: paused.rule, action: "resume" })}>
+        Resume
+      </Button>
+    )
+  } else if (unasked > 0 && unasked >= fixable.count) {
+    title = `Fixing ${count(unasked, "file")} by itself`
+    note = `One at a time. Originals kept ${count(recycle.days, "day")}.`
+    action = (
+      <Button size="lg" variant="outline" nativeButton={false} render={<Link to="/activity" />}>
+        Open Activity
+      </Button>
+    )
+  } else if (fixable.count > 0) {
     title = `${count(fixable.count, "file")} can be fixed`
     note = `${sentence(about(fixable.seconds))}. Originals kept ${count(recycle.days, "day")}.`
     action = (
@@ -78,6 +111,7 @@ function Headline({ overview }: { overview: OverviewData }) {
       </div>
       {action && <div className="shrink-0">{action}</div>}
       {fixable.count > 0 && <FixAllDialog overview={overview} open={confirming} onOpenChange={setConfirming} />}
+      {trial && reviewing && <TrialDialog rule={trial} needed={automatic!.needed} onClose={() => setReviewing(false)} />}
     </header>
   )
 }
@@ -115,6 +149,7 @@ function Library({ folder }: { folder: RootFolder }) {
         <p className="mt-0.5 text-xs text-muted-foreground">
           {device}
           {folder.mode === "report" && ", report only"}
+          {folder.mode === "auto" && ", automatic"}
         </p>
       </div>
       <div className="col-span-2 row-start-2 min-w-0 md:col-span-1 md:row-start-auto">
@@ -202,6 +237,7 @@ function Recent({ fixed }: { fixed: number }) {
 
 export function Overview() {
   const { data: overview } = useQuery(overviewQuery)
+  const { data: automatic } = useQuery(automaticQuery)
 
   if (!overview) {
     return (
@@ -218,7 +254,7 @@ export function Overview() {
 
   return (
     <div className="flex flex-col gap-8">
-      <Headline overview={overview} />
+      <Headline overview={overview} automatic={automatic} />
 
       <ul className="divide-y border-y">
         {overview.rootFolders.map((folder) => (

@@ -3,6 +3,7 @@ import type { Kind, Mode, RootFolder } from "@server/api/types.ts"
 import { ArrowsClockwiseIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react"
 import { useState } from "react"
 import { toast } from "sonner"
+import { AutomaticSection } from "@/components/automatic"
 import { Connections } from "@/components/connections"
 import { Notifications } from "@/components/notifications"
 import { FolderBrowser } from "@/components/folder-browser"
@@ -510,6 +511,7 @@ export function Settings() {
       </Section>
       <Connections onAddFolder={(path, kind) => setDraft({ ...blank, path, kind })} />
       <Fixing />
+      <AutomaticSection />
       <UntrackedSettings />
       <Notifications />
       <AccountSection />

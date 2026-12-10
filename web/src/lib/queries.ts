@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import type {
   Account,
   Activity,
+  Automatic,
   BinRequest,
   BinResult,
   Connection,
@@ -58,6 +59,8 @@ export const connectionCheckQuery = (id: number) =>
 
 // Making this list reads every folder the connected apps keep, so it is kept for a while and refreshed on request.
 export const untrackedQuery = queryOptions({ queryKey: ["untracked"], queryFn: () => api<Untracked>("/untracked"), staleTime: 5 * 60_000 })
+
+export const automaticQuery = queryOptions({ queryKey: ["automatic"], queryFn: () => api<Automatic>("/automatic") })
 
 export const notifiersQuery = queryOptions({ queryKey: ["notifiers"], queryFn: () => api<Notifier[]>("/notifier") })
 
@@ -149,6 +152,13 @@ export function useRemoveConnection() {
     onError: failed,
   })
 }
+
+// Starts the trial fixes that were shown, and nothing else.
+export const useApproveTrial = () =>
+  useMutation({ mutationFn: ({ rule, ids }: { rule: string; ids: number[] }) => api<{ queued: number[] }>(`/automatic/${rule}/approve`, "POST", { ids }) })
+
+export const useAutomaticAction = () =>
+  useMutation({ mutationFn: ({ rule, action }: { rule: string; action: "resume" | "reset" }) => api<void>(`/automatic/${rule}/${action}`, "POST") })
 
 export const useTestNotifier = () => useMutation({ mutationFn: (fields: NotifierTest) => api<{ sent: boolean }>("/notifier/test", "POST", fields) })
 

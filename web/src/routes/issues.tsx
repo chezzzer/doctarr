@@ -117,7 +117,7 @@ export function Issues() {
     const names = new Map(rules?.map((rule) => [rule.id, rule.name]))
     return issues.map((issue): Row => {
       const folder = byId.get(issue.rootFolderId)
-      const able = issue.fixable && !issue.blocked && folder?.mode === "ask"
+      const able = issue.fixable && !issue.blocked && !!folder && folder.mode !== "report"
       const fix: Fix = issue.job ? "fixing" : !able ? "none" : issue.failedJob ? "failed" : "fixable"
       return { ...issue, folder: folder?.name ?? "", problem: names.get(issue.rule) ?? issue.title, fix }
     })

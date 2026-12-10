@@ -75,7 +75,7 @@ type FixAllProps = { overview: Overview; open: boolean; onOpenChange: (open: boo
 export function FixAllDialog({ overview, open, onOpenChange }: FixAllProps) {
   const fix = useFix()
   const { count: files, bytes: size, seconds, measured } = overview.fixable
-  const free = Math.min(...overview.rootFolders.filter((folder) => folder.mode === "ask" && folder.freeSpace).map((folder) => folder.freeSpace!))
+  const free = Math.min(...overview.rootFolders.filter((folder) => folder.mode !== "report" && folder.freeSpace).map((folder) => folder.freeSpace!))
   const tight = Number.isFinite(free) && size > free
   const start = () => fix.mutate({ all: true }, { onSuccess: () => onOpenChange(false) })
 
