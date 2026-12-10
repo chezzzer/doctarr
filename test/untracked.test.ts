@@ -180,6 +180,48 @@ test("another app's folder inside a library is that app's", async () => {
   expect(list.items[0]).toMatchObject({ root: join(local, "anime") })
 })
 
+test("a download folder lists each download, and marks the ones that are only another name for a library file", async () => {
+  const local = await library("with-downloads")
+  const downloads = join(home, "with-downloads-complete")
+  await touch(join(downloads, "Never.Imported.2019.1080p", "never.imported.mkv"), 500)
+  await touch(join(downloads, "Never.Imported.2019.1080p", "never.imported.nfo"), 20)
+  await touch(join(downloads, "loose.download.mkv"), 80)
+  await touch(join(downloads, "leftover.par2"), 40)
+  // A torrent still on disk whose file was hardlinked into the library.
+  await mkdir(join(downloads, "Alpha.2001.1080p"), { recursive: true })
+  await link(join(local, "Alpha (2001)", "Alpha (2001).mkv"), join(downloads, "Alpha.2001.1080p", "alpha.mkv"))
+  await touch(join(downloads, "Being.Imported.2026.1080p", "movie.mkv"))
+  await touch(join(downloads, ".incomplete", "half.mkv"))
+  // A usenet download that was copied into the library and left behind: another file, the same size to the byte.
+  await touch(join(local, "Bravo (2002)", "Bravo (2002).mkv"), 1024 * 1024 + 7)
+  await touch(join(downloads, "Bravo.2002.1080p", "bravo.mkv"), 1024 * 1024 + 7)
+  await touch(join(downloads, "Bravo.2002.1080p", "bravo.nfo"), 20)
+
+  const source = radarr(["/films"], { queue: [{ title: "Being.Imported.2026.1080p", path: "/data/usenet/Being.Imported.2026.1080p" }] })
+  const list = await findUntracked({ sources: [source], known: [local], downloads: [downloads], minAgeMs: 0 })
+  const found = list.items.filter((item) => item.from === "downloads")
+  expect(found.map((item) => item.name).sort()).toEqual(["Alpha.2001.1080p", "Bravo.2002.1080p", "Never.Imported.2019.1080p", "leftover.par2", "loose.download.mkv"])
+  expect(found.find((item) => item.name === "Never.Imported.2019.1080p")).toMatchObject({ root: downloads, kind: "folder", size: 520, files: 2, videos: 1 })
+  expect(found.find((item) => item.name === "Never.Imported.2019.1080p")!.copy).toBeUndefined()
+  expect(found.find((item) => item.name === "Never.Imported.2019.1080p")!.imported).toBeUndefined()
+  expect(found.find((item) => item.name === "Alpha.2001.1080p")).toMatchObject({ copy: true })
+  expect(found.find((item) => item.name === "Alpha.2001.1080p")!.imported).toBeUndefined()
+  expect(found.find((item) => item.name === "Bravo.2002.1080p")).toMatchObject({ imported: true })
+  expect(found.find((item) => item.name === "Bravo.2002.1080p")!.copy).toBeUndefined()
+  // A file as small as the others proves nothing by its size.
+  expect(found.find((item) => item.name === "loose.download.mkv")!.imported).toBeUndefined()
+  expect(list.folders.find((folder) => folder.downloads)).toEqual({ path: downloads, apps: [], downloads: true, items: 5, recent: 1, held: 0 })
+  // The library is still judged on its own.
+  expect(list.items.filter((item) => item.from === "library")).toEqual([])
+
+  // With no app to ask, a folder that isn't there, or one inside a library, nothing is listed.
+  const problems = async (sources: Source[], folders: string[]) =>
+    (await findUntracked({ sources, known: [local], downloads: folders, minAgeMs: 0 })).folders.filter((folder) => folder.downloads).map((folder) => folder.problem)
+  expect(await problems([], [downloads])).toEqual([expect.stringContaining("Connect Radarr or Sonarr first")])
+  expect(await problems([source], [join(home, "nowhere"), join(local, "Alpha (2001)")])).toEqual([expect.stringContaining("Not found in this container"), expect.stringContaining("overlaps a library folder")])
+  expect((await findUntracked({ sources: [], known: [local], downloads: [downloads], minAgeMs: 0 })).items).toEqual([])
+})
+
 test("the list is read through the API, and one silent app empties it", async () => {
   const local = await library("api")
   await touch(join(local, "Forgotten (1999)", "Forgotten (1999).mkv"))
@@ -210,6 +252,14 @@ test("the list is read through the API, and one silent app empties it", async ()
     expect(await api<Untracked>("/untracked")).toMatchObject({ items: [], folders: [{ path: local, recent: 1 }] })
     await api("/config", "PUT", { untrackedDays: 0 })
     expect(names(await api<Untracked>("/untracked"))).toEqual(["Forgotten (1999)"])
+
+    // A download folder has to exist and can't sit in a root folder.
+    const downloads = join(home, "api-complete")
+    await touch(join(downloads, "Some.Download.2019", "some.download.mkv"))
+    expect(await api<{ message: string }>("/config", "PUT", { downloadFolders: [join(local, "Alpha (2001)")] })).toMatchObject({ message: expect.stringContaining("overlaps the root folder") })
+    expect(await api<{ message: string }>("/config", "PUT", { downloadFolders: [join(home, "nowhere")] })).toMatchObject({ message: expect.stringContaining("does not exist") })
+    expect(await api("/config", "PUT", { downloadFolders: [downloads, `${downloads}/`] })).toMatchObject({ downloadFolders: [downloads] })
+    expect(names(await api<Untracked>("/untracked"))).toEqual(["Forgotten (1999)", "Some.Download.2019"])
 
     app.state.broken = () => new Response("down", { status: 502 })
     const silent = await api<Untracked>("/untracked?again=true")

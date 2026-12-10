@@ -143,6 +143,25 @@ test("a single extra video can be removed, and it isn't put back over something 
   expect((await bin()).items.map((item) => item.name)).toContain("Alpha.2001.older.mkv")
 })
 
+test("a forgotten download goes to the download folder's own bin", async () => {
+  const downloads = join(home, "complete")
+  await touch(join(downloads, "Never.Imported.2019", "never.imported.mkv"), "a download")
+  await api("/config", "PUT", { downloadFolders: [downloads] })
+
+  const item = pick(await listed(), "Never.Imported.2019")
+  expect(item).toMatchObject({ from: "downloads", root: downloads })
+  expect((await remove(item)).body.removed).toHaveLength(1)
+  const day = new Date().toISOString().slice(0, 10)
+  expect(await readFile(join(downloads, ".doctarr-recycle", day, "Never.Imported.2019", "never.imported.mkv"), "utf8")).toBe("a download")
+  // The bin is a hidden folder, so it is not listed as a download itself.
+  expect((await listed()).filter((entry) => entry.from === "downloads")).toEqual([])
+
+  const waiting = await binned("Never.Imported.2019")
+  await api("/recyclebin/restore", "POST", { items: [{ from: "untracked", id: waiting.id }] })
+  expect(await exists(item.path)).toBe(true)
+  await api("/config", "PUT", { downloadFolders: [] })
+})
+
 test("deleting from the bin is for good, and old things are cleared by themselves", async () => {
   const items = await listed()
   await remove(pick(items, "Gone (1996)"), pick(items, "Old (1995)"))

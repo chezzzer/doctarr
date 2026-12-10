@@ -48,6 +48,8 @@ services:
       - /path/to/config:/config
       - /path/to/movies:/media/movies
       - /path/to/tv:/media/tv
+      # Optional: lets the Untracked page find downloads that were left behind.
+      # - /path/to/downloads:/downloads
     deploy:
       resources:
         limits:
@@ -182,6 +184,7 @@ A library collects things nobody is keeping track of: a show removed from Sonarr
 - a folder in the library with no movie or show behind it
 - a video lying loose in the library folder
 - a second video in a movie's or show's folder that the app doesn't know
+- a download left behind in a download folder
 
 Tick what you don't want and move it to the Recycling Bin. Nothing is ever removed by itself.
 
@@ -202,6 +205,22 @@ The list is built to miss something before it names a file that belongs:
 - Two apps can share a folder, such as a second Radarr for 4K. A folder has to be unknown to both.
 
 The library has to be mounted in the Doctarr container, but not at the path the app uses. Doctarr finds the folder by the files in it, looking in your root folders and under `/media`, `/data` and `/mnt`. A connection also offers the app's library folders as root folders, so you don't pick them by hand.
+
+### Download folders
+
+A download client's finished folder fills up with releases that were never imported, or were copied into the library and left behind. Mount that folder in the Doctarr container, then add it under Settings, Untracked files. If your client sorts downloads into categories, add each category's folder.
+
+Everything directly inside a download folder is one item, with one of three labels:
+
+| Label | What it means |
+| --- | --- |
+| Download | No video in it matches a file in a library. It was probably never imported. |
+| Imported download | Every video in it is the same size, to the byte, as a file Radarr or Sonarr tracks. It is most likely a copy of what is already in the library. |
+| Linked download | Every video in it is hardlinked somewhere else, usually into the library by a torrent client setup. Removing it frees no space and stops the torrent seeding. |
+
+Choosing everything on the page leaves linked downloads out. Tick one yourself if you want it gone.
+
+A download that is still in Radarr's or Sonarr's queue, or changed in the last 7 days, isn't listed. Without a connection nothing in a download folder is listed, because there would be no queue to check. A removed download goes to `.doctarr-recycle` inside the download folder itself.
 
 Built against Radarr 7.0 and Sonarr 4.0.
 
@@ -301,9 +320,10 @@ The server is Bun, Fastify and `bun:sqlite`, with SQL written by hand. The dashb
 
 - Connections: an address and key are tried before they are saved, the key is never sent back, and a wrong key, the wrong app and a dead address are each named. These run against a stand-in that answers like Radarr and Sonarr.
 - The untracked list: a folder that isn't proven to be the app's lists nothing. Tracked files, hardlinks to them, subtitles, extras, new files and queued downloads are left out. A folder the app doesn't call unmapped is held back, a file tracked by either of two apps is tracked, and one silent app empties the list.
+- Download folders: each download is one item. One hardlinked elsewhere is marked linked, one the size of a tracked file is marked imported, and a queued one is left out. With no connection, a missing folder, or a folder inside a library, nothing is listed. A removed download goes to the download folder's own bin.
 - Removing untracked things: a folder is renamed into its library's bin and comes back whole. A tracked film, a path outside every library, an item that changed and one an app picked up in the meantime are all left alone. Nothing moves while an app is silent. A thing isn't put back over something else. Deleting is for good, old removals are cleared, and a move cut short by a crash is settled at the next start.
 
-Checked by hand on the built image: running as a non-root user, a `docker kill` in the middle of a fix followed by a restart, static files and deep links with and without `URL_BASE`, and the arm64 build starting under emulation. Connections, the untracked list, a removal and putting it back were run against Radarr 7.0.3 and Sonarr 4.0.20 in containers, with a handful of small files. For the login: `docker exec -it doctarr doctarr password` typed at a terminal, signing in over a LAN address with curl, and signing in with a browser on localhost with and without `URL_BASE`.
+Checked by hand on the built image: running as a non-root user, a `docker kill` in the middle of a fix followed by a restart, static files and deep links with and without `URL_BASE`, and the arm64 build starting under emulation. Connections, the untracked list, a download folder, a removal and putting it back were run against Radarr 7.0.3 and Sonarr 4.0.20 in containers, with a handful of small files. For the login: `docker exec -it doctarr doctarr password` typed at a terminal, signing in over a LAN address with curl, and signing in with a browser on localhost with and without `URL_BASE`.
 
 The dashboard was checked by hand in a browser: every screen and dialog at desktop width in the dark theme, and the main screens at phone width and in the light theme. It has no automated tests.
 

@@ -73,6 +73,7 @@ export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, view
     recycleDays: setting(db, "recycleDays", 14),
     allowHardlinks: setting(db, "allowHardlinks", false),
     untrackedDays: setting(db, "untrackedDays", 7),
+    downloadFolders: setting<string[]>(db, "downloadFolders", []),
   })
 
   app.get("/system/status", () => status)
@@ -86,8 +87,19 @@ export function registerApi(app: FastifyInstance, { db, bus, scanner, jobs, view
 
   app.get("/config", settings)
 
-  app.put("/config", (request) => {
+  app.put("/config", async (request) => {
     const changes = settingsChanges.parse(request.body)
+    if (changes.downloadFolders) {
+      const folders = [...new Set(changes.downloadFolders.map((folder) => resolve(folder)))]
+      for (const folder of folders) {
+        if (folder === sep || within(folder, resolve(configDir))) throw new Invalid("That folder can't be a download folder")
+        if (!(await isDir(folder))) throw new Invalid(`${folder} does not exist`)
+        const root = roots(db).find((candidate) => within(folder, candidate.path) || within(candidate.path, folder))
+        if (root) throw new Invalid(`${folder} overlaps the root folder ${root.name}`)
+      }
+      setSetting(db, "downloadFolders", folders)
+      untracked.forget()
+    }
     if (changes.recycleDays !== undefined) setSetting(db, "recycleDays", changes.recycleDays)
     if (changes.allowHardlinks !== undefined) {
       setSetting(db, "allowHardlinks", changes.allowHardlinks)

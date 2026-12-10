@@ -45,10 +45,17 @@ import { ago, bytes, count } from "@/lib/format"
 import { useNow } from "@/lib/now"
 import { connectionsQuery, settingsQuery, untrackedQuery, useCheckUntracked, useRemoveUntracked } from "@/lib/queries"
 
-type Kind = "folder" | "extra" | "loose"
+type Kind = "folder" | "extra" | "loose" | "download" | "imported" | "linked"
 type Row = UntrackedItem & { what: Kind; where: string }
 
-const kinds: Record<Kind, string> = { folder: "Folder", extra: "Extra video", loose: "Loose video" }
+const kinds: Record<Kind, string> = { folder: "Folder", extra: "Extra video", loose: "Loose video", download: "Download", imported: "Imported download", linked: "Linked download" }
+// What the second line under a download's kind says about it.
+const about: Partial<Record<Kind, string>> = { download: "Not in a library", imported: "A copy is in a library", linked: "Frees no space" }
+
+function kindOf(item: UntrackedItem): Kind {
+  if (item.from === "downloads") return item.copy ? "linked" : item.imported ? "imported" : "download"
+  return item.kind === "folder" ? "folder" : item.inside ? "extra" : "loose"
+}
 
 const features = tableFeatures({
   rowSortingFeature,
@@ -118,7 +125,7 @@ export function Untracked() {
     if (!list) return none
     return list.items.map((item): Row => {
       const inside = item.path.slice(item.root.length + 1).split("/").slice(0, -1)
-      return { ...item, what: item.kind === "folder" ? "folder" : item.inside ? "extra" : "loose", where: [last(item.root), ...inside].join(" / ") }
+      return { ...item, what: kindOf(item), where: [last(item.root), ...inside].join(" / ") }
     })
   }, [list])
 
@@ -158,7 +165,9 @@ export function Untracked() {
   // Only what is still listed counts as chosen, so a refreshed list can't leave something ticked out of sight.
   const picked = rows.filter((row) => chosen.has(row.path))
   const pickedBytes = picked.reduce((sum, row) => sum + row.size, 0)
-  const allPicked = matching.length > 0 && matching.every((row) => chosen.has(row.original.path))
+  // Choosing everything leaves linked downloads out: removing one frees nothing and may stop a torrent seeding.
+  const pickable = matching.filter((row) => row.original.what !== "linked").map((row) => row.original.path)
+  const allPicked = pickable.length > 0 && pickable.every((path) => chosen.has(path))
 
   function toggle(paths: string[], on: boolean) {
     setChosen((current) => {
@@ -272,7 +281,8 @@ export function Untracked() {
                 <Checkbox
                   aria-label="Choose everything listed"
                   checked={allPicked}
-                  onCheckedChange={(on) => toggle(matching.map((row) => row.original.path), on)}
+                  disabled={pickable.length === 0}
+                  onCheckedChange={(on) => toggle(on ? pickable : matching.map((row) => row.original.path), on)}
                 />
               </TableHead>
               <SortHead column={table.getColumn("name")} className="pl-0">
@@ -302,6 +312,7 @@ export function Untracked() {
                 <TableCell className="hidden whitespace-normal md:table-cell">
                   {kinds[row.what]}
                   {row.what === "folder" && <span className="block text-muted-foreground">{row.files ? count(row.files, "file") : "Empty"}</span>}
+                  {about[row.what] && <span className="block text-muted-foreground">{about[row.what]}</span>}
                 </TableCell>
                 <TableCell className="text-right text-muted-foreground tabular-nums">{bytes(row.size)}</TableCell>
                 <TableCell className="hidden pr-0 text-right text-muted-foreground sm:table-cell">{ago(row.changedAt)}</TableCell>

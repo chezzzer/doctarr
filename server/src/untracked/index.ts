@@ -14,6 +14,8 @@ type Options = {
   sources: Source[]
   // Folders to try first when looking for an app's folder, such as the root folders.
   known: string[]
+  // Folders finished downloads land in.
+  downloads?: string[]
   // Anything that changed more recently than this is left alone: it may still be on its way into a library.
   minAgeMs: number
   now?: number
@@ -48,7 +50,7 @@ async function survey(dir: string, found: Entry[] = []) {
 const changed = (info: { mtimeMs: number; ctimeMs: number }) => Math.floor(Math.max(info.mtimeMs, info.ctimeMs))
 
 // Lists what is in the folders other apps keep that none of them track. It only reads.
-export async function findUntracked({ sources, known, minAgeMs, now = Date.now() }: Options): Promise<Untracked> {
+export async function findUntracked({ sources, known, downloads = [], minAgeMs, now = Date.now() }: Options): Promise<Untracked> {
   const claims = new Map<string, Claim[]>()
   const folders: UntrackedFolder[] = []
   const empty: { source: Source; remote: string }[] = []
@@ -84,6 +86,7 @@ export async function findUntracked({ sources, known, minAgeMs, now = Date.now()
   // Everything any app tracks, wherever it is. A file one app tracks is never untracked because another doesn't.
   const paths = new Set<string>()
   const inodes = new Set<string>()
+  const sizes = new Set<number>()
   const titleFolders = new Set<string>()
   const titleInodes = new Set<string>()
   const queued = new Set<string>()
@@ -91,6 +94,7 @@ export async function findUntracked({ sources, known, minAgeMs, now = Date.now()
     for (const claim of list) {
       for (const path of claim.match.paths) paths.add(path)
       for (const id of claim.match.inodes) inodes.add(id)
+      for (const size of claim.match.sizes) sizes.add(size)
       for (const folder of claim.source.snapshot.folders) {
         const path = localPath(claim.remote, local, folder)
         if (!path) continue
@@ -107,6 +111,10 @@ export async function findUntracked({ sources, known, minAgeMs, now = Date.now()
       if (item.path) queued.add(lastPiece(item.path).toLowerCase())
     }
   }
+
+  // Too new to judge, or named in a queue: an app may be about to import it.
+  const waiting = (item: UntrackedItem) =>
+    (minAgeMs > 0 && now - item.changedAt < minAgeMs) || queued.has(item.name.toLowerCase()) || queued.has(stem(item.name).toLowerCase())
 
   // A hardlink to a tracked file is the same file under another name.
   const tracked = (path: string, info: { dev: number; ino: number }) => paths.has(path) || inodes.has(inode(info))
@@ -138,7 +146,7 @@ export async function findUntracked({ sources, known, minAgeMs, now = Date.now()
       if (!info) continue
       if (entry.isFile()) {
         if (!isMedia(entry.name) || tracked(path, info)) continue
-        candidates.push({ path, name: entry.name, root: local, kind: "file", size: info.size, files: 1, videos: 1, changedAt: changed(info), top: false })
+        candidates.push({ path, name: entry.name, root: local, kind: "file", from: "library", size: info.size, files: 1, videos: 1, changedAt: changed(info), top: false })
         continue
       }
       if (!entry.isDirectory()) continue
@@ -163,6 +171,7 @@ export async function findUntracked({ sources, known, minAgeMs, now = Date.now()
           name: entry.name,
           root: local,
           kind: "folder",
+          from: "library",
           size: loose.reduce((sum, file) => sum + file.size, 0),
           files: loose.length,
           videos: loose.filter((file) => file.video).length,
@@ -177,16 +186,61 @@ export async function findUntracked({ sources, known, minAgeMs, now = Date.now()
         const parts = below(path, file.path) ?? []
         const name = parts.at(-1)!
         if (parts.slice(0, -1).some((part) => extras.has(part.toLowerCase())) || extraFile.test(stem(name))) continue
-        candidates.push({ path: file.path, name, root: local, inside: entry.name, kind: "file", size: file.size, files: 1, videos: 1, changedAt: file.changedAt, top: false })
+        candidates.push({ path: file.path, name, root: local, inside: entry.name, kind: "file", from: "library", size: file.size, files: 1, videos: 1, changedAt: file.changedAt, top: false })
       }
     }
 
     for (const { top, ...item } of candidates) {
-      if ((minAgeMs > 0 && now - item.changedAt < minAgeMs) || queued.has(item.name.toLowerCase()) || queued.has(stem(item.name).toLowerCase())) folder.recent++
+      if (waiting(item)) folder.recent++
       else if (top && witnesses.some((unmapped) => !unmapped.has(item.path))) folder.held++
       else items.push(item)
     }
     folder.items = items.filter((item) => item.root === local).length
+  }
+
+  // A download folder is not a library: everything in it is a download, so each thing in it is one item.
+  for (const path of downloads) {
+    const folder: UntrackedFolder = { path, apps: [], downloads: true, items: 0, recent: 0, held: 0 }
+    folders.push(folder)
+    const info = await lstat(path).catch(() => undefined)
+    if (!info?.isDirectory()) folder.problem = "Not found in this container. Mount the folder into Doctarr to look through it."
+    // Without an app to ask there is no telling which downloads are still being handled.
+    else if (!sources.length) folder.problem = "Connect Radarr or Sonarr first, so the downloads they are still handling are left alone."
+    else if ([...claims.keys()].some((local) => within(local, path) || within(path, local))) folder.problem = "It overlaps a library folder, so it isn't looked through as downloads."
+    if (folder.problem) continue
+
+    for (const entry of await readdir(path, { withFileTypes: true }).catch(() => [])) {
+      if (hidden(entry.name) || entry.isSymbolicLink() || !(entry.isFile() || entry.isDirectory())) continue
+      const full = join(path, entry.name)
+      const top = await lstat(full).catch(() => undefined)
+      if (!top) continue
+      const files = entry.isFile() ? [{ path: full, size: 0, changedAt: 0, video: isMedia(entry.name) }] : await survey(full)
+      const stats = []
+      for (const file of files) {
+        const found = await lstat(file.path).catch(() => undefined)
+        if (found) stats.push({ video: file.video, size: found.size, changedAt: changed(found), linked: found.nlink > 1 || inodes.has(inode(found)) })
+      }
+      const videos = stats.filter((file) => file.video)
+      const copy = videos.length > 0 && videos.every((file) => file.linked)
+      const item: UntrackedItem = {
+        path: full,
+        name: entry.name,
+        root: path,
+        kind: entry.isDirectory() ? "folder" : "file",
+        from: "downloads",
+        // Hardlinked into a library, or still shared with a torrent client: the same bytes are kept elsewhere.
+        copy: copy || undefined,
+        // Two different videos of a megabyte or more are almost never the same size to the byte.
+        imported: (!copy && videos.length > 0 && videos.every((file) => file.linked || (file.size >= sameSize && sizes.has(file.size)))) || undefined,
+        size: stats.reduce((sum, file) => sum + file.size, 0),
+        files: stats.length,
+        videos: videos.length,
+        changedAt: Math.max(changed(top), ...stats.map((file) => file.changedAt)),
+      }
+      if (waiting(item)) folder.recent++
+      else items.push(item)
+    }
+    folder.items = items.filter((item) => item.root === path).length
   }
 
   items.sort((a, b) => b.size - a.size || a.path.localeCompare(b.path))
@@ -194,6 +248,7 @@ export async function findUntracked({ sources, known, minAgeMs, now = Date.now()
 }
 
 const day = 24 * 60 * 60_000
+const sameSize = 1024 * 1024
 
 // Keeps the last list for a minute, since making it reads every folder the other apps keep.
 export function createUntracked({ db, connections }: { db: Db; connections: Connections }) {
@@ -211,7 +266,12 @@ export function createUntracked({ db, connections }: { db: Db; connections: Conn
         return { checkedAt: Date.now(), folders: [], items: [], problem: `${error.message}. Nothing is listed until it answers.` }
       }
     }
-    return findUntracked({ sources, known: roots(db).map((root) => root.path), minAgeMs: setting(db, "untrackedDays", 7) * day })
+    return findUntracked({
+      sources,
+      known: roots(db).map((root) => root.path),
+      downloads: setting<string[]>(db, "downloadFolders", []),
+      minAgeMs: setting(db, "untrackedDays", 7) * day,
+    })
   }
 
   return {

@@ -24,6 +24,7 @@ export const settingsChanges = z
     recycleDays: z.number().int().min(1, "Keep originals for 1 to 365 days").max(365, "Keep originals for 1 to 365 days"),
     allowHardlinks: z.boolean(),
     untrackedDays: z.number().int().min(0, "Leave new files alone for 0 to 365 days").max(365, "Leave new files alone for 0 to 365 days"),
+    downloadFolders: z.array(z.string().startsWith("/", "Choose a folder")).max(50),
   })
   .partial()
 

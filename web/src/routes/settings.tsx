@@ -305,11 +305,21 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
 
 function UntrackedSettings() {
   const { data: settings } = useQuery(settingsQuery)
+  const { data: folders } = useQuery(rootFoldersQuery)
   const save = useSaveSettings()
+  const [adding, setAdding] = useState(false)
   if (!settings) return null
+  const downloads = settings.downloadFolders
 
   return (
-    <Section title="Untracked files">
+    <Section
+      title="Untracked files"
+      action={
+        <Button variant="outline" onClick={() => setAdding(true)}>
+          Add a download folder
+        </Button>
+      }
+    >
       <FieldGroup className="gap-0 divide-y border-b">
         <DaysField
           id="untracked-days"
@@ -319,7 +329,52 @@ function UntrackedSettings() {
           least={0}
           onSave={(untrackedDays) => save.mutate({ untrackedDays })}
         />
+        <Field className="py-3">
+          <FieldContent>
+            <FieldLabel>Download folders</FieldLabel>
+            <FieldDescription>Downloads left behind in these are listed as untracked.</FieldDescription>
+          </FieldContent>
+          {downloads.length > 0 && (
+            <ul className="flex flex-col">
+              {downloads.map((path) => (
+                <li key={path} className="flex items-center justify-between gap-3 py-1">
+                  <code className="min-w-0 truncate font-mono text-[0.6875rem]">{path}</code>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Stop looking in ${path}`}
+                          disabled={save.isPending}
+                          onClick={() => save.mutate({ downloadFolders: downloads.filter((other) => other !== path) })}
+                        />
+                      }
+                    >
+                      <TrashIcon />
+                    </TooltipTrigger>
+                    <TooltipContent>Stop looking in it</TooltipContent>
+                  </Tooltip>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Field>
       </FieldGroup>
+      {adding && (
+        <Dialog open onOpenChange={(open) => !open && setAdding(false)}>
+          <DialogContent className="sm:max-w-xl">
+            <DialogHeader>
+              <DialogTitle>Add a download folder</DialogTitle>
+              <DialogDescription>Pick the folder finished downloads land in. If they are sorted into categories, add each category's folder.</DialogDescription>
+            </DialogHeader>
+            <FolderBrowser
+              taken={[...(folders ?? []).map((folder) => folder.path), ...downloads]}
+              onPick={(path) => save.mutate({ downloadFolders: [...downloads, path] }, { onSuccess: () => setAdding(false) })}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
     </Section>
   )
 }

@@ -53,10 +53,15 @@ export type ConnectionCheck = { app: string; version: string; titles: number; fi
 export type UntrackedItem = {
   path: string
   name: string
-  // The library folder it is in. A file in a tracked title's folder also names that folder.
+  // The library or download folder it is in. A file in a tracked title's folder also names that folder.
   root: string
   inside?: string
   kind: "folder" | "file"
+  from: "library" | "downloads"
+  // A download whose every video is also hardlinked somewhere else, usually into the library. Removing it frees no space.
+  copy?: boolean
+  // A download whose every video is the size of a file an app tracks, so it was most likely imported by copying.
+  imported?: boolean
   size: number
   // The files in it, and how many of them are video.
   files: number
@@ -68,8 +73,9 @@ export type UntrackedItem = {
 export type UntrackedFolder = {
   // Where the folder is here. Left out when it wasn't found.
   path?: string
-  // The apps that keep it, and what each calls it.
+  // The apps that keep it, and what each calls it. A download folder has none.
   apps: { id: number; name: string; remote: string }[]
+  downloads?: boolean
   // Why nothing in it is listed, when that is so.
   problem?: string
   items: number
@@ -114,7 +120,7 @@ export type RecycleBin = { days: number; bytes: number; items: BinItem[] }
 export type BinRequest = { items: { from: BinItem["from"]; id: number }[] }
 export type BinResult = { done: number; failed: { from: BinItem["from"]; id: number; reason: string }[] }
 
-export type Settings = { recycleDays: number; allowHardlinks: boolean; untrackedDays: number }
+export type Settings = { recycleDays: number; allowHardlinks: boolean; untrackedDays: number; downloadFolders: string[] }
 
 export type Profile = { id: string; name: string; summary: string }
 
