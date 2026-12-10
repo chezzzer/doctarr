@@ -3,6 +3,7 @@ import { basename, dirname, join, relative } from "node:path"
 import type { Db } from "../db/index.ts"
 import { ffmpeg, run } from "../exec.ts"
 import { probe, type Probe } from "../probe/ffprobe.ts"
+import { quietFor } from "../settled.ts"
 import { flagArgs, mismatch, rewriteArgs, type FixPlan, type FlagsPlan, type RewritePlan } from "./plan.ts"
 import { verifyRewrite, type Check } from "./verify.ts"
 
@@ -97,7 +98,7 @@ async function recyclePathFor(job: FixJob) {
 async function checkFile(job: FixJob, options: FixOptions) {
   const info = await stat(job.path)
   if (!info.isFile()) throw new Error("Not a regular file")
-  if (Date.now() - info.mtimeMs < options.settleMs) {
+  if (quietFor(info) < options.settleMs) {
     throw new Error("The file is not settled yet: it changed too recently and may still be downloading")
   }
   if (info.nlink > 1 && !options.allowHardlinks) {

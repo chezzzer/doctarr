@@ -8,6 +8,7 @@ import type { Bus } from "../events/index.ts"
 import { probe, type Probe } from "../probe/ffprobe.ts"
 import { profileById } from "../profiles/index.ts"
 import { evaluate } from "../rules/index.ts"
+import { quietFor } from "../settled.ts"
 
 type Log = { warn(message: string): void; error(message: unknown): void }
 
@@ -23,6 +24,8 @@ type Deps = {
 const media = new Set([".mkv", ".mp4", ".m4v", ".mov", ".avi", ".wmv", ".ts", ".m2ts", ".webm", ".mpg", ".mpeg"])
 const isMedia = (name: string) => media.has(extname(name).toLowerCase())
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
+// A timer can't hold more than this many milliseconds. A longer one fires at once.
+const longestTimer = 2 ** 31 - 1
 
 // Media files under a folder. Dot-folders are skipped, which also hides our own temp and recycle folders.
 const crawl = async (dir: string) =>
@@ -110,7 +113,7 @@ export function createScanner({ db, bus, settleMs, busy, log }: Deps) {
       setTimeout(() => {
         timers.delete(path)
         queue(() => visit(path))
-      }, ms),
+      }, Math.min(Math.max(ms, 0), longestTimer)),
     )
   }
 
@@ -128,7 +131,7 @@ export function createScanner({ db, bus, settleMs, busy, log }: Deps) {
       sync(root, { ...known, nlink: info.nlink })
       return
     }
-    const wait = settleMs - (Date.now() - info.mtimeMs)
+    const wait = settleMs - quietFor(info)
     if (wait > 0) return later(path, wait + 500)
     const result = await probe(path).then(
       (probed) => ({ probed, error: undefined }),

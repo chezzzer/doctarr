@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test"
-import { copyFile, mkdir, rm } from "node:fs/promises"
+import { copyFile, mkdir, rm, utimes } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import type { Issue, IssueDetail, JobDetail, Overview, ServerEvent } from "../server/src/api/types.ts"
 import { createApp, type App } from "../server/src/app.ts"
@@ -163,6 +163,20 @@ test("the watcher picks up a new file once it has stopped changing, and forgets 
 
   await rm(folder, { recursive: true })
   await until(async () => !(await issueFor("New")))
+})
+
+test("a file dated in the future is still checked", async () => {
+  const folder = join(movies, "Future (2098)")
+  const path = join(folder, "Future (2098).mkv")
+  await place(await fixture("app-dts", [{ codec: "dts" }]), path, false)
+  const then = new Date("2098-01-01T00:00:00Z")
+  await utimes(path, then, then)
+
+  const issue = await until(() => issueFor("Future"))
+  expect(issue.title).toContain("Samsung TVs")
+
+  await rm(folder, { recursive: true })
+  await until(async () => !(await issueFor("Future")))
 })
 
 test("the dashboard is served under a URL base, with deep links and API errors kept apart", async () => {

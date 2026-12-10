@@ -10,8 +10,8 @@ const env = z.object({
   CONFIG_DIR: text("/config"),
   WEB_DIR: text(resolve(import.meta.dir, "../../web/dist")),
   URL_BASE: z.string().default(""),
-  // A file is left alone until it has gone this long without changing.
-  SETTLE_SECONDS: number(300),
+  // A file is left alone until it has gone this long without changing. A day at most.
+  SETTLE_SECONDS: z.preprocess(blank, z.coerce.number().min(0).max(86_400).default(300)),
   FFMPEG_THREADS: number(2),
   FFMPEG_MEMORY_MB: number(1024),
   DOCTARR_VERSION: text("dev"),
