@@ -52,6 +52,11 @@ services:
       resources:
         limits:
           memory: 2G
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
 ```
 
 ```sh
@@ -70,6 +75,7 @@ docker run -d --name doctarr --restart unless-stopped \
   -v /path/to/movies:/media/movies \
   -v /path/to/tv:/media/tv \
   --memory 2g \
+  --log-opt max-size=10m --log-opt max-file=3 \
   ghcr.io/chezzzer/doctarr:0.1.0
 ```
 

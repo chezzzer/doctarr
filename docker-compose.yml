@@ -29,6 +29,11 @@ services:
       resources:
         limits:
           memory: 2G
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
     x-casaos:
       envs:
         - container: PUID
